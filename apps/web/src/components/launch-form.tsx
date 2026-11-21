@@ -34,10 +34,12 @@ export function LaunchForm() {
   const wallet = useWallet();
   const [draft, setDraft] = useState(initialDraft);
   const [wasReviewed, setWasReviewed] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<keyof LaunchDraft, boolean>>>({});
   const [submission, setSubmission] = useState<SubmissionState>({ kind: "idle" });
   const [xConnection, setXConnection] = useState<XConnection>({ kind: "disconnected" });
-  const errors = wasReviewed ? validateLaunchDraft(draft) : {};
-  const isValid = !hasLaunchDraftErrors(validateLaunchDraft(draft));
+  const validationErrors = validateLaunchDraft(draft);
+  const errors = visibleErrors(validationErrors, touched, wasReviewed);
+  const isValid = !hasLaunchDraftErrors(validationErrors);
 
   useEffect(() => {
     const callback = new URL(window.location.href);
@@ -51,7 +53,7 @@ export function LaunchForm() {
     window.history.replaceState({}, "", callback);
   }, []);
 
-  function updateField(field: keyof LaunchDraft, value: string) {
+  function updateField(field: Exclude<keyof LaunchDraft, "image">, value: string) {
     const normalizedValue = field === "symbol" ? value.toUpperCase() : value;
     setDraft((current) => ({ ...current, [field]: normalizedValue }));
     setSubmission({ kind: "idle" });
@@ -59,7 +61,12 @@ export function LaunchForm() {
 
   function updateImage(file: File | null) {
     setDraft((current) => ({ ...current, image: file }));
+    markTouched("image");
     setSubmission({ kind: "idle" });
+  }
+
+  function markTouched(field: keyof LaunchDraft) {
+    setTouched((current) => ({ ...current, [field]: true }));
   }
 
   async function connectX() {
@@ -93,6 +100,7 @@ export function LaunchForm() {
 
   async function submitLaunch() {
     setWasReviewed(true);
+    setTouched(allFieldsTouched);
     if (!isValid) return;
     if (network.factoryAddress === null) {
       setSubmission({ kind: "error", message: "Mainnet launch is not enabled yet." });
@@ -145,6 +153,7 @@ export function LaunchForm() {
             value={draft.name}
             maxLength={64}
             onChange={(event) => updateField("name", event.target.value)}
+            onBlur={() => markTouched("name")}
             aria-invalid={Boolean(errors.name)}
             required
           />
@@ -155,6 +164,7 @@ export function LaunchForm() {
             value={draft.symbol}
             maxLength={12}
             onChange={(event) => updateField("symbol", event.target.value)}
+            onBlur={() => markTouched("symbol")}
             aria-invalid={Boolean(errors.symbol)}
             spellCheck={false}
             required
@@ -171,6 +181,7 @@ export function LaunchForm() {
             maxLength={1_000}
             rows={6}
             onChange={(event) => updateField("description", event.target.value)}
+            onBlur={() => markTouched("description")}
             aria-invalid={Boolean(errors.description)}
           />
         </FormField>
@@ -188,6 +199,7 @@ export function LaunchForm() {
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             onChange={(event) => updateImage(event.target.files?.[0] ?? null)}
+            onBlur={() => markTouched("image")}
             aria-invalid={Boolean(errors.image)}
             required
           />
@@ -198,6 +210,7 @@ export function LaunchForm() {
             placeholder="https://"
             value={draft.website}
             onChange={(event) => updateField("website", event.target.value)}
+            onBlur={() => markTouched("website")}
             aria-invalid={Boolean(errors.website)}
             required
           />
@@ -212,6 +225,7 @@ export function LaunchForm() {
             placeholder="https://x.com/"
             value={draft.xProfile}
             onChange={(event) => updateField("xProfile", event.target.value)}
+            onBlur={() => markTouched("xProfile")}
             aria-invalid={Boolean(errors.xProfile)}
             required
           />
@@ -226,6 +240,7 @@ export function LaunchForm() {
             placeholder="https://t.me/"
             value={draft.telegram}
             onChange={(event) => updateField("telegram", event.target.value)}
+            onBlur={() => markTouched("telegram")}
             aria-invalid={Boolean(errors.telegram)}
           />
         </FormField>
@@ -292,6 +307,26 @@ export function LaunchForm() {
   );
 }
 
+const allFieldsTouched: Readonly<Record<keyof LaunchDraft, boolean>> = {
+  name: true,
+  symbol: true,
+  description: true,
+  image: true,
+  website: true,
+  xProfile: true,
+  telegram: true,
+};
+
+function visibleErrors(
+  errors: ReturnType<typeof validateLaunchDraft>,
+  touched: Partial<Record<keyof LaunchDraft, boolean>>,
+  showAll: boolean,
+) {
+  return Object.fromEntries(
+    Object.entries(errors).filter(([field]) => showAll || touched[field as keyof LaunchDraft]),
+  ) as ReturnType<typeof validateLaunchDraft>;
+}
+
 async function uploadMetadata(draft: LaunchDraft, session: string) {
   if (!draft.image) throw new Error("Token logo is required.");
   const body = new FormData();
@@ -340,7 +375,9 @@ function FormField({ label, hint, error, children }: FormFieldProps) {
     <label className="form-field">
       <span>{label}</span>
       {children}
-      <small className={error ? "field-error" : undefined}>{error ?? hint}</small>
+      <small className={error ? "field-error" : undefined} aria-live="polite">
+        {error ?? hint}
+      </small>
     </label>
   );
 }

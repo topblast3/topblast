@@ -152,6 +152,7 @@ export default defineRailway(() => {
       ],
     },
     deploy: {
+      startCommand: "npm run start --workspace @topblast/keeper",
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 3,
     },
@@ -159,6 +160,17 @@ export default defineRailway(() => {
       NODE_ENV: "production",
       TOPBLAST_NETWORK: "testnet",
       TOPBLAST_CHAIN_ID: "46630",
+      TOPBLAST_GRADUATION_KEEPER_ENABLED: preserve(),
+      TOPBLAST_GRADUATION_KEEPER_INTERVAL_SECONDS: "15",
+      TOPBLAST_RPC_URL: preserve(),
+      DATABASE_URL: preserve(),
+      TOPBLAST_KEEPER_PRIVATE_KEY: preserve(),
+      KEEPER_DATABASE_POOL_MAX: "3",
+      KEEPER_GAS_BUFFER_BPS: "2000",
+      KEEPER_BATCH_SIZE: "10",
+      KEEPER_MAX_ATTEMPTS: "8",
+      KEEPER_RETRY_INITIAL_MS: "5000",
+      KEEPER_RETRY_MAXIMUM_MS: "300000",
     },
   });
 

@@ -5,7 +5,16 @@
   "type": "module",
   "description": "Topblast graduation and buyback keeper for Robinhood Chain.",
   "scripts": {
+    "start": "node --import tsx src/worker.ts",
     "test": "node --import tsx --test test/**/*.test.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@topblast/contracts": "0.1.0",
+    "pg": "^8.16.3",
+    "viem": "2.57.20"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.5"
   }
 }
