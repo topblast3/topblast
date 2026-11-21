@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "contracts": {
+    "TopBlastChainConfig": "./TopBlastChainConfig.json",
+    "TopBlastCurve": "./TopBlastCurve.json",
+    "TopBlastCurveDeployer": "./TopBlastCurveDeployer.json",
+    "TopBlastFeeVault": "./TopBlastFeeVault.json",
+    "TopBlastHook": "./TopBlastHook.json",
+    "TopBlastIdentityRegistry": "./TopBlastIdentityRegistry.json",
+    "TopBlastLaunchFactory": "./TopBlastLaunchFactory.json",
+    "TopBlastProtectionPolicyRegistry": "./TopBlastProtectionPolicyRegistry.json",
+    "TopBlastQuoteRegistry": "./TopBlastQuoteRegistry.json",
+    "TopBlastSwapRouter": "./TopBlastSwapRouter.json",
+    "TopBlastToken": "./TopBlastToken.json",
+    "TopBlastTokenDeployer": "./TopBlastTokenDeployer.json",
+    "TopBlastV4GraduationAdapter": "./TopBlastV4GraduationAdapter.json"
+  }
+}

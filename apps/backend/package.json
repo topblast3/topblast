@@ -1,0 +1,15 @@
+{
+  "name": "@topblast/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Topblast HTTP API for Robinhood Chain.",
+  "scripts": {
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@topblast/contracts": "0.1.0",
+    "@topblast/shared": "0.1.0"
+  }
+}

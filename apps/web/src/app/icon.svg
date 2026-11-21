@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Topblast">
+  <rect width="64" height="64" fill="#050505"/>
+  <path d="M13 12h43l-5 13H38L28 52H12l10-27H8l5-13Z" fill="#f2f2f0"/>
+  <path d="M27 25h11L28 52H17l10-27Z" fill="#c9ff3d"/>
+</svg>

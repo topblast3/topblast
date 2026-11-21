@@ -1,0 +1,22 @@
+{
+  "name": "@topblast/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Topblast web application for Robinhood Chain.",
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.4.6",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "viem": "^2.57.20"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@topblast/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Topblast graduation and buyback keeper for Robinhood Chain.",
+  "scripts": {
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}

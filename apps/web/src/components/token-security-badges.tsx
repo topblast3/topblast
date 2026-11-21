@@ -1,0 +1,99 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import { useNetwork } from "./network-provider";
+
+interface SecurityView {
+  readonly token: `0x${string}`;
+  readonly tokenCode: "non-upgradeable";
+  readonly lpDisposition: "burned" | null;
+  readonly lpTransactionHash: `0x${string}` | null;
+}
+
+interface SecurityResponse {
+  readonly ok: boolean;
+  readonly data?: SecurityView;
+}
+
+type SecurityState =
+  | { readonly kind: "loading" }
+  | { readonly kind: "content"; readonly security: SecurityView }
+  | { readonly kind: "error" };
+
+export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }>) {
+  const { network } = useNetwork();
+  const [state, setState] = useState<SecurityState>({ kind: "loading" });
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setState({ kind: "loading" });
+      try {
+        const response = await fetch(securityEndpoint(token, network.chainId), {
+          headers: { accept: "application/json" },
+          signal: signal ?? null,
+        });
+        const payload = (await response.json()) as SecurityResponse;
+        setState(
+          response.ok && payload.ok && payload.data
+            ? { kind: "content", security: payload.data }
+            : { kind: "error" },
+        );
+      } catch {
+        if (!signal?.aborted) setState({ kind: "error" });
+      }
+    },
+    [network.chainId, token],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  if (state.kind === "loading")
+    return <span className="security-badge security-loading">Checking security</span>;
+  if (state.kind === "error") {
+    return (
+      <button className="security-badge security-error" type="button" onClick={() => void load()}>
+        Security unavailable · Retry
+      </button>
+    );
+  }
+
+  const { security } = state;
+  return (
+    <span className="security-badge-group">
+      <a
+        className="security-badge security-confirmed"
+        href={`${network.explorerUrl}/address/${security.token}`}
+        target="_blank"
+        rel="noreferrer"
+        title="Factory-launched token uses fixed non-upgradeable bytecode"
+      >
+        Non-upgradeable token
+      </a>
+      {security.lpDisposition === "burned" && security.lpTransactionHash ? (
+        <a
+          className="security-badge security-confirmed"
+          href={`${network.explorerUrl}/tx/${security.lpTransactionHash}`}
+          target="_blank"
+          rel="noreferrer"
+          title="Indexed PositionBurned event"
+        >
+          LP burned
+        </a>
+      ) : (
+        <span className="security-badge" title="No LP burn event is indexed for this token yet">
+          LP burn pending
+        </span>
+      )}
+    </span>
+  );
+}
+
+function securityEndpoint(token: string, chainId: number): string {
+  const baseUrl = process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
+  return `${baseUrl}/v1/tokens/${token}/security?chainId=${chainId}`;
+}

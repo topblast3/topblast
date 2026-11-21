@@ -1,0 +1,11 @@
+{
+  "name": "@topblast/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Topblast public gateway for Robinhood Chain.",
+  "scripts": {
+    "test": "node --test test/**/*.test.mjs",
+    "typecheck": "node --check src/index.mjs"
+  }
+}

@@ -1,0 +1,27 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "/tmp/topblast-foundry/out"
+cache_path = "/tmp/topblast-foundry/cache"
+libs = ["../../node_modules"]
+solc_version = "0.8.26"
+optimizer = true
+optimizer_runs = 10_000
+evm_version = "cancun"
+
+remappings = [
+  "@openzeppelin/contracts/=../../node_modules/@openzeppelin/contracts/",
+  "@openzeppelin/contracts-upgradeable/=../../node_modules/@openzeppelin/contracts-upgradeable/",
+  "@uniswap/v4-core/=../../node_modules/@uniswap/v4-core/",
+  "@uniswap/v4-periphery/=../../node_modules/@uniswap/v4-periphery/",
+  "forge-std/=../../node_modules/@uniswap/v4-core/lib/forge-std/src/"
+]
+
+[fmt]
+line_length = 100
+tab_width = 4
+bracket_spacing = true
+int_types = "long"
+quote_style = "double"
+number_underscore = "thousands"

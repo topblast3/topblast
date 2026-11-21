@@ -1,0 +1,45 @@
+export type WebNetworkStage = "testnet" | "mainnet";
+
+export interface WebNetwork {
+  readonly stage: WebNetworkStage;
+  readonly chainId: 46_630 | 4_663;
+  readonly name: string;
+  readonly shortName: string;
+  readonly explorerUrl: string;
+  readonly rpcUrl: string;
+  readonly graduationThreshold: string;
+  readonly factoryAddress: `0x${string}` | null;
+}
+
+export const networkStorageKey = "topblast.network-stage.v1";
+
+export const webNetworks = {
+  testnet: {
+    stage: "testnet",
+    chainId: 46_630,
+    name: "Robinhood Chain Testnet",
+    shortName: "Testnet",
+    explorerUrl: "https://explorer.testnet.chain.robinhood.com",
+    rpcUrl: "https://rpc.testnet.chain.robinhood.com",
+    graduationThreshold: "0.1 ETH",
+    factoryAddress: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
+  },
+  mainnet: {
+    stage: "mainnet",
+    chainId: 4_663,
+    name: "Robinhood Chain",
+    shortName: "Mainnet",
+    explorerUrl: "https://robinhoodchain.blockscout.com",
+    rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
+    graduationThreshold: "0.62 ETH",
+    factoryAddress: null,
+  },
+} as const satisfies Record<WebNetworkStage, WebNetwork>;
+
+export function parseNetworkStage(value: unknown): WebNetworkStage | null {
+  return value === "testnet" || value === "mainnet" ? value : null;
+}
+
+export function initialNetworkStage(value: string | undefined): WebNetworkStage {
+  return value === "mainnet" ? "mainnet" : "testnet";
+}

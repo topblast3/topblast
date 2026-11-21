@@ -1,0 +1,53 @@
+# Local secrets and runtime configuration
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+
+# Private project documentation and evidence
+/docs/
+
+# Dependencies and package-manager state
+node_modules/
+**/node_modules/
+.npm/
+
+# Application builds and test output
+.next/
+**/.next/
+/apps/web/AGENTS.md
+.open-next/
+**/.open-next/
+dist/
+**/dist/
+coverage/
+**/coverage/
+*.tsbuildinfo
+
+# Foundry output, broadcasts, and caches
+out/
+**/out/
+broadcast/
+**/broadcast/
+cache/
+**/cache/
+
+# Databases, backups, logs, and temporary files
+*.dump
+*.sqlite
+*.sqlite3
+*.bak
+*.log
+*.tmp
+tmp/
+temp/
+
+# Operating-system and editor metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

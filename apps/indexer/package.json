@@ -1,0 +1,15 @@
+{
+  "name": "@topblast/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Topblast on-chain indexer for Robinhood Chain.",
+  "scripts": {
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@topblast/contracts": "0.1.0",
+    "viem": "2.57.20"
+  }
+}

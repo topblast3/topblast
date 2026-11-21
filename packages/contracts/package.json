@@ -1,0 +1,24 @@
+{
+  "name": "@topblast/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Topblast contracts, tests, and deployment tooling for Robinhood Chain.",
+  "exports": {
+    "./abi/*.json": "./abi/*.json",
+    "./abi/manifest.json": "./abi/manifest.json"
+  },
+  "scripts": {
+    "abi": "forge build && node ../../scripts/contracts/generate-abis.mjs",
+    "build": "forge build --sizes",
+    "format": "forge fmt",
+    "format:check": "forge fmt --check",
+    "test": "forge test -vvv"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1",
+    "@openzeppelin/contracts-upgradeable": "5.6.1",
+    "@uniswap/v4-core": "1.0.2",
+    "@uniswap/v4-periphery": "1.0.3"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules
+.next
+.open-next
+dist
+coverage
+cache
+out
+broadcast
+artifacts
+docs/topblast-rebrand-and-fix-brief.md

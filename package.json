@@ -1,0 +1,43 @@
+{
+  "name": "topblast",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Topblast fixed-supply token launchpad for Robinhood Chain.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "npm run check:workspace && npm run check:provenance && npm run check:secrets && npm run check:push && npm run check:english && npm run check:residue && npm run check:imports && npm run check:structure && npm run lint && npm run typecheck && npm run test",
+    "check:english": "node scripts/quality/check-english-language.mjs",
+    "check:imports": "node scripts/quality/check-import-boundaries.mjs",
+    "check:provenance": "node scripts/quality/check-provenance.mjs",
+    "check:push": "node scripts/quality/check-push-safety.mjs",
+    "check:workspace": "node scripts/quality/check-workspace.mjs",
+    "check:residue": "node scripts/quality/check-production-residue.mjs",
+    "check:secrets": "node scripts/quality/check-secrets.mjs",
+    "check:structure": "node scripts/quality/check-typescript-structure.mjs",
+    "deploy:testnet:check": "node scripts/deploy/run-contract-deployment.mjs testnet",
+    "deploy:testnet": "node scripts/deploy/run-contract-deployment.mjs testnet --broadcast",
+    "deploy:testnet:verify": "node scripts/deploy/verify-live-testnet.mjs",
+    "launch:testnet:check": "node scripts/deploy/run-contract-deployment.mjs testnet --launch-canaries",
+    "launch:testnet": "node scripts/deploy/run-contract-deployment.mjs testnet --launch-canaries --broadcast",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "roadmap:progress": "node scripts/quality/report-roadmap-progress.mjs",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "20.17.10",
+    "eslint": "9.39.5",
+    "prettier": "^3.6.2",
+    "tsx": "4.23.15",
+    "typescript": "5.7.3"
+  }
+}
