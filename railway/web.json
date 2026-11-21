@@ -1,0 +1,23 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "watchPatterns": [
+      "/apps/web/**",
+      "/package.json",
+      "/package-lock.json",
+      "/tsconfig.base.json",
+      "/railway/web.json"
+    ],
+    "buildCommand": "npm run build --workspace @topblast/web"
+  },
+  "deploy": {
+    "startCommand": "npm run start --workspace @topblast/web -- --hostname 0.0.0.0 --port $PORT",
+    "healthcheckPath": "/",
+    "healthcheckTimeout": 120,
+    "overlapSeconds": "30",
+    "drainingSeconds": "10",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3
+  }
+}

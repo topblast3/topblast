@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Topblast public gateway for Robinhood Chain.",
   "scripts": {
+    "start": "node src/server.mjs",
     "test": "node --test test/**/*.test.mjs",
     "typecheck": "node --check src/index.mjs"
   }
