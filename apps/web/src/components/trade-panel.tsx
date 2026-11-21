@@ -3,6 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { formatDecimalUnits, parseDecimalUnits, type TradeQuote } from "../trade-quote-state";
+import {
+  buildApprovalTransaction,
+  buildBuyTransaction,
+  buildSellTransaction,
+} from "../trade-transaction";
 import type { TokenDetail } from "../token-detail-state";
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
@@ -21,16 +26,26 @@ type QuoteState =
   | { readonly kind: "content"; readonly quote: TradeQuote }
   | { readonly kind: "error"; readonly message: string; readonly requestId: string | null };
 
+type TransactionState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "approval" }
+  | { readonly kind: "signing" }
+  | { readonly kind: "confirming"; readonly hash: `0x${string}` }
+  | { readonly kind: "confirmed"; readonly hash: `0x${string}` }
+  | { readonly kind: "error"; readonly message: string };
+
 const slippageOptions = [50, 100, 200] as const;
 
 export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
   const { network } = useNetwork();
-  const { state: wallet } = useWallet();
+  const walletConnection = useWallet();
+  const wallet = walletConnection.state;
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [slippageBps, setSlippageBps] = useState<number>(100);
   const [quoteState, setQuoteState] = useState<QuoteState>({ kind: "idle" });
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [transaction, setTransaction] = useState<TransactionState>({ kind: "idle" });
   const amountIn = useMemo(() => parseDecimalUnits(amount), [amount]);
   const walletReady = wallet.status === "connected" && wallet.snapshot.chainId === network.chainId;
   const tradingPaused = token.lifecycle === "graduating" || token.lifecycle === "failed";
@@ -83,6 +98,51 @@ export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
 
   const inputSymbol = side === "buy" ? "ETH" : token.symbol;
   const outputSymbol = side === "buy" ? token.symbol : "ETH";
+
+  async function submitTrade() {
+    if (
+      quoteState.kind !== "content" ||
+      wallet.status !== "connected" ||
+      network.swapRouterAddress === null ||
+      token.lifecycle !== "active"
+    ) {
+      setTransaction({ kind: "error", message: "This trade route is not executable." });
+      return;
+    }
+
+    const common = {
+      router: network.swapRouterAddress,
+      token: token.address,
+      recipient: wallet.snapshot.account,
+      amountIn: BigInt(quoteState.quote.amountIn),
+      minimumOut: BigInt(quoteState.quote.limits.minimumOut),
+    } as const;
+
+    try {
+      if (side === "sell") {
+        setTransaction({ kind: "approval" });
+        const approval = buildApprovalTransaction({ ...common, amount: common.amountIn });
+        const approvalHash = await walletConnection.sendTransaction({
+          from: wallet.snapshot.account,
+          ...approval,
+        });
+        await walletConnection.waitForTransaction(approvalHash);
+      }
+
+      setTransaction({ kind: "signing" });
+      const encoded = side === "buy" ? buildBuyTransaction(common) : buildSellTransaction(common);
+      const hash = await walletConnection.sendTransaction({
+        from: wallet.snapshot.account,
+        ...encoded,
+      });
+      setTransaction({ kind: "confirming", hash });
+      await walletConnection.waitForTransaction(hash);
+      setTransaction({ kind: "confirmed", hash });
+      setReviewOpen(false);
+    } catch (error) {
+      setTransaction({ kind: "error", message: transactionError(error) });
+    }
+  }
 
   return (
     <aside className="trade-panel" aria-labelledby="trade-title">
@@ -164,10 +224,10 @@ export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
         </div>
       ) : null}
       <div className="notice-panel">
-        <strong>Transaction submission is disabled</strong>
+        <strong>Testnet execution is live</strong>
         <p>
-          Quotes can be reviewed now. Wallet transactions remain unavailable until the reviewed{" "}
-          {network.shortName.toLowerCase()} deployment manifest is published.
+          Active bonding-curve trades are signed by your wallet and routed through the deployed
+          Topblast router. Post-graduation execution remains locked until its fork gate passes.
         </p>
       </div>
       <button
@@ -178,7 +238,7 @@ export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
       >
         {tradeButtonLabel(wallet.status, walletReady, amountIn, quoteState, token.lifecycle)}
       </button>
-      <p className="trade-footnote">No transaction will be submitted from this preview.</p>
+      <TransactionMessage state={transaction} explorerUrl={network.explorerUrl} />
       {quoteState.kind === "content" && wallet.status === "connected" ? (
         <TradeReviewDialog
           open={reviewOpen}
@@ -190,10 +250,57 @@ export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
           networkName={network.name}
           route={token.lifecycle === "graduated" ? "Uniswap v4" : "Bonding curve"}
           onClose={() => setReviewOpen(false)}
+          onConfirm={() => void submitTrade()}
+          confirmLabel={transactionLabel(transaction, side)}
+          confirmDisabled={isTransactionPending(transaction)}
         />
       ) : null}
     </aside>
   );
+}
+
+function TransactionMessage({
+  state,
+  explorerUrl,
+}: Readonly<{ state: TransactionState; explorerUrl: string }>) {
+  if (state.kind === "error") {
+    return (
+      <p className="trade-footnote field-error" role="alert">
+        {state.message}
+      </p>
+    );
+  }
+  if (state.kind === "confirmed" || state.kind === "confirming") {
+    return (
+      <p className="trade-footnote" role="status">
+        {state.kind === "confirmed" ? "Trade confirmed. " : "Waiting for confirmation… "}
+        <a href={`${explorerUrl}/tx/${state.hash}`} target="_blank" rel="noreferrer">
+          View transaction
+        </a>
+      </p>
+    );
+  }
+  return null;
+}
+
+function transactionLabel(state: TransactionState, side: "buy" | "sell"): string {
+  if (state.kind === "approval") return "Confirm token approval…";
+  if (state.kind === "signing") return "Confirm trade in wallet…";
+  if (state.kind === "confirming") return "Waiting for confirmation…";
+  return side === "buy" ? "Confirm buy" : "Approve and sell";
+}
+
+function isTransactionPending(state: TransactionState): boolean {
+  return state.kind === "approval" || state.kind === "signing" || state.kind === "confirming";
+}
+
+function transactionError(error: unknown): string {
+  if (typeof error !== "object" || error === null || !("message" in error)) {
+    return "The trade transaction was not completed.";
+  }
+  return typeof error.message === "string" && error.message.trim()
+    ? error.message
+    : "The trade transaction was not completed.";
 }
 
 function QuoteRow({ label, value }: Readonly<{ label: string; value: string }>) {

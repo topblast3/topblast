@@ -45,8 +45,9 @@ function validateImport(relativePath, importPath) {
 
   if (applicationName && importPath.startsWith("@topblast/")) {
     const targetName = importPath.slice("@topblast/".length).split("/")[0];
+    const isPublishedContractAbi = importPath.startsWith("@topblast/contracts/abi/");
 
-    if (targetName !== "shared") {
+    if (targetName !== "shared" && !isPublishedContractAbi) {
       return `application ${applicationName} must not import workspace ${targetName}`;
     }
   }

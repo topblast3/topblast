@@ -11,7 +11,14 @@ export default [
     files: javascriptFiles,
     languageOptions: {
       globals: {
+        AbortSignal: "readonly",
+        Buffer: "readonly",
+        Headers: "readonly",
+        Request: "readonly",
+        Response: "readonly",
         console: "readonly",
+        crypto: "readonly",
+        process: "readonly",
         URL: "readonly",
       },
     },

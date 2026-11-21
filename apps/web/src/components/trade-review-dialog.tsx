@@ -15,6 +15,9 @@ interface TradeReviewDialogProps {
   readonly networkName: string;
   readonly route: string;
   readonly onClose: () => void;
+  readonly onConfirm: () => void;
+  readonly confirmLabel: string;
+  readonly confirmDisabled: boolean;
 }
 
 export function TradeReviewDialog({
@@ -27,6 +30,9 @@ export function TradeReviewDialog({
   networkName,
   route,
   onClose,
+  onConfirm,
+  confirmLabel,
+  confirmDisabled,
 }: TradeReviewDialogProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -98,14 +104,16 @@ export function TradeReviewDialog({
           <ReviewRow label="Network" value={networkName} />
         </dl>
         <div className="notice-panel">
-          <strong>Submission is not available</strong>
-          <p>
-            The quote is ready for review, but no transaction can be signed until the reviewed
-            deployment manifest is published.
-          </p>
+          <strong>Wallet confirmation required</strong>
+          <p>Confirm the contract address, amount, minimum received, and network in your wallet.</p>
         </div>
-        <button className="button dialog-confirm" type="button" disabled>
-          Deployment required to continue
+        <button
+          className="button dialog-confirm"
+          type="button"
+          disabled={confirmDisabled}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
         </button>
       </section>
     </div>

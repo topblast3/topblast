@@ -32,7 +32,7 @@ export function createGateway(options) {
       const upstream = await configuration.fetch(upstreamUrl, {
         method: request.method,
         headers: upstreamHeaders(request.headers, requestId),
-        body: request.method === "GET" || request.method === "HEAD" ? null : request.body,
+        body: requestBody(request),
         signal: AbortSignal.timeout(configuration.timeoutMs),
         duplex: "half",
       });
@@ -49,8 +49,12 @@ export function createGateway(options) {
   };
 }
 
+function requestBody(request) {
+  return request.method === "GET" || request.method === "HEAD" ? null : request.body;
+}
+
 function validateOptions(options) {
-  const url = new URL(options.upstreamBaseUrl);
+  const url = new URL(normalizeHttpUrl(options.upstreamBaseUrl));
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("Gateway upstream must use HTTP or HTTPS");
   }
@@ -68,6 +72,10 @@ function validateOptions(options) {
     fetch: options.fetch ?? globalThis.fetch,
     createRequestId: options.createRequestId ?? (() => crypto.randomUUID()),
   };
+}
+
+function normalizeHttpUrl(value) {
+  return /^https?:\/\//u.test(value) ? value : `http://${value}`;
 }
 
 function isAllowedRoute(method, pathname) {

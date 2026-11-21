@@ -9,6 +9,7 @@ export interface WebNetwork {
   readonly rpcUrl: string;
   readonly graduationThreshold: string;
   readonly factoryAddress: `0x${string}` | null;
+  readonly swapRouterAddress: `0x${string}` | null;
 }
 
 export const networkStorageKey = "topblast.network-stage.v1";
@@ -23,6 +24,7 @@ export const webNetworks = {
     rpcUrl: "https://rpc.testnet.chain.robinhood.com",
     graduationThreshold: "0.1 ETH",
     factoryAddress: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
+    swapRouterAddress: "0x2E51a77C0359891f44c7302343603EE0354aBd7b",
   },
   mainnet: {
     stage: "mainnet",
@@ -33,6 +35,7 @@ export const webNetworks = {
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     graduationThreshold: "0.62 ETH",
     factoryAddress: null,
+    swapRouterAddress: null,
   },
 } as const satisfies Record<WebNetworkStage, WebNetwork>;
 

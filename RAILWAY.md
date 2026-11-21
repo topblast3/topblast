@@ -1,70 +1,65 @@
 # Topblast Railway Deployment
 
-This runbook describes the clean Robinhood testnet deployment. Never paste `.env.testnet` or
-`.env.mainnet` into a repository, build log, support ticket, or shared Railway variable set.
+Topblast uses Railway Infrastructure as Code from `.railway/railway.ts`. The project source is the
+`main` branch of `topblast3/topblast`. GitHub pushes automatically build only the services whose
+watch patterns match the changed files.
 
-Each service connects to the same GitHub repository and automatically deploys new commits from the
-selected release branch. Keep the Railway service root directory at `/` because this npm workspace
-shares root dependencies and packages. Set each service's absolute config path to
-`/railway/<service>.json`.
+Never paste `.env.testnet` or `.env.mainnet` into a repository, build log, support ticket, or shared
+Railway variable set.
 
-The JSON config files remain supported for the initial deployment but Railway has announced their
-deprecation on 2026-12-01. Migrate this project to Railway Infrastructure as Code before that date;
-the GitHub `owner/repository` source will be added after the repository URL is confirmed.
+## Managed resources
 
-## Service layout
+| Resource            | Exposure                | Current readiness                     |
+| ------------------- | ----------------------- | ------------------------------------- |
+| `topblast-web`      | Public domain           | Ready for a testnet build             |
+| `topblast-gateway`  | Public domain           | Ready after shared URLs exist         |
+| `topblast-backend`  | Railway private network | Ready after RPC configuration exists  |
+| `topblast-postgres` | Railway private network | Provisioned by Infrastructure as Code |
+| Indexer             | Private worker          | Pending PostgreSQL event adapter      |
+| Keeper              | Private worker          | Pending transaction adapter           |
 
-Create separate Railway services from the same repository:
+The indexer and keeper remain intentionally absent instead of advertising a false healthy state.
+They will be added after their live testnet adapters pass verification.
 
-| Service | Config path                 | Public domain | Current readiness                              |
-| ------- | --------------------------- | ------------- | ---------------------------------------------- |
-| Web     | `railway/web.json`          | Yes           | Ready for a testnet build                      |
-| Gateway | `railway/gateway.json`      | Yes           | Ready after the backend private URL exists     |
-| Backend | `railway/backend.json`      | Private       | Ready after PostgreSQL and RPC variables exist |
-| Indexer | Pending worker runtime      | No            | Do not deploy yet                              |
-| Keeper  | Pending transaction runtime | No            | Do not deploy yet                              |
+## Initial Railway setup
 
-The indexer and keeper remain intentionally blocked instead of advertising a false healthy state.
-Their Railway configs will be added only after their PostgreSQL and Robinhood transaction adapters
-pass live testnet validation.
+1. Install or update Railway CLI to version `5.42.1` or newer.
+2. Create an empty Railway project and a `testnet` environment.
+3. Connect Railway to GitHub and grant access to `topblast3/topblast`.
+4. Link the local project with `railway link`.
+5. Add these shared variables to the `testnet` environment:
+   - `TOPBLAST_RPC_URL`: the private Robinhood testnet RPC URL.
+   - `TOPBLAST_ALLOWED_ORIGINS`: the final web origin, including `https://`.
+   - `NEXT_PUBLIC_TOPBLAST_API_URL`: the final gateway origin, including `https://`.
+6. Run `npm run railway:plan` and review every proposed resource and variable reference.
+7. Apply the reviewed plan with `railway config apply`.
+8. Generate Railway public domains for `topblast-web` and `topblast-gateway`.
+9. Update the two shared origin variables with those generated domains.
+10. Enable **Wait for CI** for each GitHub-connected service.
 
-## Recommended order
+Generated Railway service domains are not declared in Infrastructure as Code. Railway manages them
+after they are created in the dashboard.
 
-1. Provision a new PostgreSQL service for Topblast testnet.
-2. Apply the Topblast migrations from an authorized local or controlled migration job.
-3. Create the backend and select `railway/backend.json` as its config-as-code path.
-4. Set the backend variables from `railway/testnet.variables.example`.
-5. Create the gateway, point `BACKEND_API_URL` to the backend private Railway URL, and select
-   `railway/gateway.json`.
-6. Add a public gateway domain and set `ALLOWED_ORIGINS` to the final web origin.
-7. Create the web service, set its public API URL to the gateway domain before building, and select
-   `railway/web.json`.
-8. Redeploy the gateway after the final web domain is known.
+## Continuous deployment
 
-## GitHub continuous deployment
+The three application services use the same GitHub source and protected `main` branch. A new commit
+triggers the matching service build. Health checks must pass before the new deployment replaces the
+previous deployment.
 
-For each service:
-
-1. Connect the same Topblast GitHub repository.
-2. Select the release branch; use a protected testnet branch until the release gate passes.
-3. Enable GitHub autodeploy.
-4. Enable **Wait for CI** so Railway deploys only after the GitHub checks pass.
-5. Keep the root directory at `/`.
-6. Select the absolute config path for that service, such as `/railway/web.json`.
-
-Watch patterns are service-specific. Shared package or lockfile changes redeploy only the services
-that depend on them. An empty commit does not trigger a deployment when watch patterns are active.
+- Web watches its application, root lockfile, shared TypeScript configuration, and Railway graph.
+- Gateway watches its application, root lockfile, and Railway graph.
+- Backend also watches shared domain code and generated contract ABIs.
+- An empty commit does not trigger a deployment while watch patterns are active.
 
 ## Variable boundaries
 
-- Web receives only `NEXT_PUBLIC_*` values. It never receives database credentials, RPC secrets,
-  private keys, storage JWTs, or OAuth secrets.
-- Gateway receives the private backend URL and allowed public origins only.
-- Backend receives PostgreSQL, RPC, and public deployed contract addresses. It does not need a
-  deployer or keeper private key.
-- Indexer will receive PostgreSQL, read-only RPC, deployment block, and public contract addresses.
-- Keeper will receive its dedicated signer key only after its transaction adapter and low-balance
-  alert pass the testnet gate.
+- Web receives only `NEXT_PUBLIC_*` configuration and never receives database credentials, RPC
+  secrets, signer keys, storage JWTs, or OAuth secrets.
+- Gateway receives the backend private Railway domain and allowed public origins.
+- Backend receives PostgreSQL through a Railway resource reference, read-only RPC configuration,
+  and public deployed contract addresses. It does not receive deployer or keeper keys.
+- The future indexer receives PostgreSQL, read-only RPC, deployment block, and public addresses.
+- The future keeper receives its dedicated signer only after transaction and alert gates pass.
 
 ## Health checks
 
@@ -72,5 +67,5 @@ that depend on them. An empty commit does not trigger a deployment when watch pa
 - Gateway: `/v1/health`
 - Backend: `/v1/health`
 
-Run `npm run check:push` before every deployment. A healthy Railway deployment does not replace the
-onchain verifier or the testnet release gate.
+Run `npm run check:push` before every push. A healthy Railway deployment does not replace the
+onchain verifier or testnet release gate.

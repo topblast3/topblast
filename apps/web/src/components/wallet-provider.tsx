@@ -38,6 +38,7 @@ interface WalletContextValue {
   readonly connect: () => Promise<void>;
   readonly switchNetwork: () => Promise<void>;
   readonly sendTransaction: (transaction: WalletTransaction) => Promise<`0x${string}`>;
+  readonly waitForTransaction: (hash: `0x${string}`) => Promise<void>;
 }
 
 interface WalletTransaction {
@@ -153,11 +154,37 @@ export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) 
     return result as `0x${string}`;
   }, []);
 
+  const waitForTransaction = useCallback(async (hash: `0x${string}`) => {
+    const provider = injectedProvider();
+    if (provider === null) throw new Error("EVM wallet not found.");
+
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const receipt = await provider.request({
+        method: "eth_getTransactionReceipt",
+        params: [hash],
+      });
+      if (isTransactionReceipt(receipt)) {
+        if (receipt.status !== "0x1") throw new Error("Transaction reverted onchain.");
+        return;
+      }
+      await delay(1_000);
+    }
+    throw new Error("Transaction confirmation timed out. Check the explorer before retrying.");
+  }, []);
+
   const value = useMemo(
-    () => ({ state, connect, switchNetwork, sendTransaction }),
-    [connect, sendTransaction, state, switchNetwork],
+    () => ({ state, connect, switchNetwork, sendTransaction, waitForTransaction }),
+    [connect, sendTransaction, state, switchNetwork, waitForTransaction],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+}
+
+function isTransactionReceipt(value: unknown): value is { readonly status: string } {
+  return typeof value === "object" && value !== null && "status" in value;
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
 
 export function useWallet(): WalletContextValue {

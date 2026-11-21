@@ -3,9 +3,8 @@ import path from "node:path";
 import process from "node:process";
 
 const workspaceRoot = process.cwd();
-const ignoredDirectoryNames = new Set(["node_modules"]);
+const ignoredDirectoryNames = new Set([".git", "node_modules"]);
 const forbiddenDirectoryNames = new Set([
-  ".git",
   ".next",
   ".open-next",
   "artifacts",
