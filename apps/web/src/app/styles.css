@@ -710,6 +710,18 @@ select {
   border-color: var(--line);
   cursor: not-allowed;
 }
+.form-field input[type="file"] {
+  padding: 8px;
+}
+.form-field input[type="file"]::file-selector-button {
+  min-height: 30px;
+  margin-right: 12px;
+  padding: 0 12px;
+  color: var(--black);
+  background: var(--white);
+  border: 0;
+  cursor: pointer;
+}
 .form-field small {
   color: var(--dim);
   font:
@@ -718,6 +730,23 @@ select {
 }
 .form-field .field-error {
   color: var(--danger);
+}
+.x-connection {
+  margin-top: 24px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border: 1px solid var(--line-strong);
+}
+.x-connection p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.x-connection .button {
+  flex: 0 0 auto;
 }
 .launch-review {
   grid-column: 2;

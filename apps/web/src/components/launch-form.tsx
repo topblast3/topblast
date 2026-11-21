@@ -1,18 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../launch-form-state";
 import { buildLaunchTransaction } from "../launch-transaction";
 import { useNetwork } from "./network-provider";
 import { useWallet } from "./wallet-provider";
 
-const initialDraft: LaunchDraft = { name: "", symbol: "", description: "" };
+const initialDraft: LaunchDraft = {
+  name: "",
+  symbol: "",
+  description: "",
+  image: null,
+  website: "",
+  xProfile: "",
+  telegram: "",
+};
 
 type SubmissionState =
   | { readonly kind: "idle" }
   | { readonly kind: "signing" }
   | { readonly kind: "submitted"; readonly hash: `0x${string}` }
+  | { readonly kind: "error"; readonly message: string };
+
+type XConnection =
+  | { readonly kind: "disconnected" }
+  | { readonly kind: "connecting" }
+  | { readonly kind: "connected"; readonly handle: string; readonly session: string }
   | { readonly kind: "error"; readonly message: string };
 
 export function LaunchForm() {
@@ -21,13 +35,60 @@ export function LaunchForm() {
   const [draft, setDraft] = useState(initialDraft);
   const [wasReviewed, setWasReviewed] = useState(false);
   const [submission, setSubmission] = useState<SubmissionState>({ kind: "idle" });
+  const [xConnection, setXConnection] = useState<XConnection>({ kind: "disconnected" });
   const errors = wasReviewed ? validateLaunchDraft(draft) : {};
   const isValid = !hasLaunchDraftErrors(validateLaunchDraft(draft));
+
+  useEffect(() => {
+    const callback = new URL(window.location.href);
+    const fragment = new URLSearchParams(callback.hash.slice(1));
+    const session = fragment.get("x_session");
+    const handle = fragment.get("x_handle");
+    if (!session || !handle) return;
+    setXConnection({ kind: "connected", handle, session });
+    setDraft((current) => ({ ...current, xProfile: `https://x.com/${handle}` }));
+    callback.hash = "";
+    window.history.replaceState({}, "", callback);
+  }, []);
 
   function updateField(field: keyof LaunchDraft, value: string) {
     const normalizedValue = field === "symbol" ? value.toUpperCase() : value;
     setDraft((current) => ({ ...current, [field]: normalizedValue }));
     setSubmission({ kind: "idle" });
+  }
+
+  function updateImage(file: File | null) {
+    setDraft((current) => ({ ...current, image: file }));
+    setSubmission({ kind: "idle" });
+  }
+
+  async function connectX() {
+    if (wallet.state.status !== "connected") {
+      setXConnection({ kind: "error", message: "Connect your wallet before connecting X." });
+      return;
+    }
+    setXConnection({ kind: "connecting" });
+    try {
+      const response = await fetch(`${apiUrl()}/v1/auth/x/start`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          address: wallet.state.snapshot.account,
+          returnTo: `${window.location.origin}/launch`,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        data?: { authorizeUrl?: string };
+        error?: { message?: string };
+      };
+      if (!response.ok || !payload.ok || !payload.data?.authorizeUrl) {
+        throw new Error(payload.error?.message ?? "X connection is unavailable.");
+      }
+      window.location.assign(payload.data.authorizeUrl);
+    } catch (error) {
+      setXConnection({ kind: "error", message: submissionError(error) });
+    }
   }
 
   async function submitLaunch() {
@@ -45,10 +106,15 @@ export function LaunchForm() {
       setSubmission({ kind: "error", message: `Switch your wallet to ${network.name}.` });
       return;
     }
+    if (xConnection.kind !== "connected") {
+      setSubmission({ kind: "error", message: "Connect and verify X before launching." });
+      return;
+    }
 
     setSubmission({ kind: "signing" });
     try {
-      const data = buildLaunchTransaction(draft, wallet.state.snapshot.account);
+      const metadata = await uploadMetadata(draft, xConnection.session);
+      const data = buildLaunchTransaction(draft, wallet.state.snapshot.account, metadata);
       const hash = await wallet.sendTransaction({
         from: wallet.state.snapshot.account,
         to: network.factoryAddress,
@@ -112,18 +178,75 @@ export function LaunchForm() {
 
       <fieldset>
         <legend>Media and links</legend>
-        <p className="field-intro">
-          Image and link storage will be enabled after the metadata service is configured.
-        </p>
-        <FormField label="Token image" hint="Optional · unavailable in the current testnet pass">
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled />
+        <p className="field-intro">Permanent public metadata attached to this launch.</p>
+        <FormField
+          label="Token logo"
+          error={errors.image}
+          hint="Required · PNG, JPEG, WebP, or GIF · max 2 MB"
+        >
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={(event) => updateImage(event.target.files?.[0] ?? null)}
+            aria-invalid={Boolean(errors.image)}
+            required
+          />
         </FormField>
-        <FormField label="Website" hint="Optional">
-          <input type="url" placeholder="https://" disabled />
+        <FormField label="Website" error={errors.website} hint="Required · HTTPS">
+          <input
+            type="url"
+            placeholder="https://"
+            value={draft.website}
+            onChange={(event) => updateField("website", event.target.value)}
+            aria-invalid={Boolean(errors.website)}
+            required
+          />
         </FormField>
-        <FormField label="X profile" hint="Optional">
-          <input type="url" placeholder="https://x.com/" disabled />
+        <FormField
+          label="X profile"
+          error={errors.xProfile}
+          hint="Required · https://x.com/username"
+        >
+          <input
+            type="url"
+            placeholder="https://x.com/"
+            value={draft.xProfile}
+            onChange={(event) => updateField("xProfile", event.target.value)}
+            aria-invalid={Boolean(errors.xProfile)}
+            required
+          />
         </FormField>
+        <FormField
+          label="Telegram"
+          error={errors.telegram}
+          hint="Optional · https://t.me/name or @name"
+        >
+          <input
+            type="text"
+            placeholder="https://t.me/"
+            value={draft.telegram}
+            onChange={(event) => updateField("telegram", event.target.value)}
+            aria-invalid={Boolean(errors.telegram)}
+          />
+        </FormField>
+        <div className="x-connection">
+          <div>
+            <strong>X verification</strong>
+            <p>{xConnectionMessage(xConnection)}</p>
+          </div>
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => void connectX()}
+            disabled={xConnection.kind === "connecting" || xConnection.kind === "connected"}
+          >
+            {xConnection.kind === "connected"
+              ? `Connected @${xConnection.handle}`
+              : xConnection.kind === "connecting"
+                ? "Connecting…"
+                : "Connect X"}
+          </button>
+        </div>
       </fieldset>
 
       <aside className="launch-review" aria-label="Launch configuration">
@@ -149,7 +272,12 @@ export function LaunchForm() {
         <button
           className="button launch-submit"
           type="submit"
-          disabled={submission.kind === "signing" || network.factoryAddress === null}
+          disabled={
+            submission.kind === "signing" ||
+            network.factoryAddress === null ||
+            !isValid ||
+            xConnection.kind !== "connected"
+          }
         >
           {submission.kind === "signing" ? "Confirm in wallet…" : "Launch on testnet"}
         </button>
@@ -162,6 +290,42 @@ export function LaunchForm() {
       </aside>
     </form>
   );
+}
+
+async function uploadMetadata(draft: LaunchDraft, session: string) {
+  if (!draft.image) throw new Error("Token logo is required.");
+  const body = new FormData();
+  body.set("image", draft.image);
+  body.set("name", draft.name.trim());
+  body.set("symbol", draft.symbol);
+  body.set("description", draft.description.trim());
+  body.set("website", draft.website.trim());
+  body.set("x", draft.xProfile.trim());
+  body.set("telegram", draft.telegram.trim());
+  const response = await fetch(`${apiUrl()}/v1/metadata`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${session}` },
+    body,
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    data?: { uri?: string; imageHash?: `0x${string}` };
+    error?: { message?: string };
+  };
+  if (!response.ok || !payload.ok || !payload.data?.uri || !payload.data.imageHash) {
+    throw new Error(payload.error?.message ?? "Token metadata could not be uploaded.");
+  }
+  return { uri: payload.data.uri, imageHash: payload.data.imageHash };
+}
+
+function apiUrl(): string {
+  return process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
+}
+
+function xConnectionMessage(connection: XConnection): string {
+  if (connection.kind === "connected") return "Verified and required for launch.";
+  if (connection.kind === "error") return connection.message;
+  return "Connect the creator X account before launch.";
 }
 
 interface FormFieldProps {

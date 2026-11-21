@@ -6,6 +6,7 @@ import { createPublicClient, http, zeroAddress } from "viem";
 
 import type { DependencyHealth, HealthProbe } from "./health-service.js";
 import { createBackendHandler } from "./http-handler.js";
+import { createLaunchCapabilityHandler } from "./launch-capabilities.js";
 import { createRobinhoodBackendServices } from "./runtime.js";
 
 const configuration = readConfiguration();
@@ -41,6 +42,13 @@ const services = createRobinhoodBackendServices({
   },
 });
 const handle = createBackendHandler(services);
+const handleLaunchCapability = createLaunchCapabilityHandler({
+  pinataJwt: optionalEnvironment("PINATA_JWT"),
+  xClientId: optionalEnvironment("X_CLIENT_ID"),
+  xClientSecret: optionalEnvironment("X_CLIENT_SECRET"),
+  xRedirectUri: optionalEnvironment("X_REDIRECT_URI"),
+  webBaseUrl: requiredEnvironment("TOPBLAST_WEB_URL"),
+});
 
 const server = createServer((request, response) => {
   void serve(request, response, handle);
@@ -62,7 +70,7 @@ async function serve(
 ) {
   try {
     const request = await webRequest(incoming, configuration.port);
-    const response = await handler(request);
+    const response = (await handleLaunchCapability(request)) ?? (await handler(request));
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch {
@@ -148,6 +156,10 @@ function requiredEnvironment(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} is required`);
   return value;
+}
+
+function optionalEnvironment(name: string): string | null {
+  return process.env[name]?.trim() || null;
 }
 
 function integerEnvironment(name: string, fallback?: number): number {

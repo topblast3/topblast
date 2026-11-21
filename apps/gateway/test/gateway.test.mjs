@@ -72,6 +72,26 @@ test("gateway maps upstream failures to a readable service error", async () => {
   assert.equal(body.error.requestId, "request-1");
 });
 
+test("gateway preserves metadata authorization and OAuth redirects", async () => {
+  let authorization;
+  const gateway = configuredGateway(async (_url, init) => {
+    authorization = init.headers.get("authorization");
+    return new Response(null, {
+      status: 302,
+      headers: { location: "https://topblast.example/launch#x_session=test" },
+    });
+  });
+  const response = await gateway(
+    new Request("https://api.topblast.example/v1/auth/x/callback?code=test&state=test", {
+      headers: { authorization: "Bearer session" },
+    }),
+  );
+
+  assert.equal(response.status, 302);
+  assert.equal(authorization, "Bearer session");
+  assert.equal(response.headers.get("location"), "https://topblast.example/launch#x_session=test");
+});
+
 function configuredGateway(fetch) {
   return createGateway({
     upstreamBaseUrl: "http://backend.internal",

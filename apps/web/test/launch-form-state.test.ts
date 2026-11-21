@@ -8,6 +8,10 @@ test("launch draft accepts normalized token details", () => {
     name: "Top Cat",
     symbol: "TCAT2",
     description: "A testnet community token.",
+    image: new File(["logo"], "logo.png", { type: "image/png" }),
+    website: "https://topcat.example",
+    xProfile: "https://x.com/topcat",
+    telegram: "@topcatcommunity",
   });
 
   assert.equal(hasLaunchDraftErrors(errors), false);
@@ -17,9 +21,21 @@ test("launch draft reports each invalid public field", () => {
   const errors = validateLaunchDraft({
     name: " ",
     symbol: "lower-case",
-    description: "x".repeat(1_001),
+    description: "",
+    image: null,
+    website: "http://insecure.example",
+    xProfile: "https://example.com/not-x",
+    telegram: "invalid",
   });
 
-  assert.deepEqual(Object.keys(errors).sort(), ["description", "name", "symbol"]);
+  assert.deepEqual(Object.keys(errors).sort(), [
+    "description",
+    "image",
+    "name",
+    "symbol",
+    "telegram",
+    "website",
+    "xProfile",
+  ]);
   assert.equal(hasLaunchDraftErrors(errors), true);
 });

@@ -2,11 +2,13 @@ export const serviceName = "topblast-gateway";
 
 const routes = [
   { method: "GET", pattern: /^\/v1\/health$/u },
+  { method: "GET", pattern: /^\/v1\/auth\/x\/callback$/u },
   { method: "GET", pattern: /^\/v1\/tokens(?:\/0x[a-fA-F0-9]{40})?$/u },
   { method: "GET", pattern: /^\/v1\/tokens\/0x[a-fA-F0-9]{40}\/(?:route|pool|metadata)$/u },
   { method: "GET", pattern: /^\/v1\/market\/overview$/u },
   { method: "GET", pattern: /^\/v1\/feed$/u },
   { method: "POST", pattern: /^\/v1\/quotes$/u },
+  { method: "POST", pattern: /^\/v1\/(?:auth\/x\/start|metadata)$/u },
 ];
 
 export function createGateway(options) {
@@ -89,7 +91,7 @@ function cors(origin, allowedOrigins) {
   return new Headers({
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-request-id",
+    "access-control-allow-headers": "authorization, content-type, x-request-id",
     vary: "origin",
   });
 }
@@ -98,6 +100,8 @@ function upstreamHeaders(incoming, requestId) {
   const headers = new Headers({ "x-request-id": requestId });
   const contentType = incoming.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  const authorization = incoming.get("authorization");
+  if (authorization) headers.set("authorization", authorization);
   return headers;
 }
 
@@ -106,6 +110,8 @@ function proxyResponse(upstream, requestId, corsHeaders) {
   headers.set("content-type", upstream.headers.get("content-type") ?? "application/json");
   headers.set("x-request-id", requestId);
   headers.set("cache-control", upstream.headers.get("cache-control") ?? "no-store");
+  const location = upstream.headers.get("location");
+  if (location) headers.set("location", location);
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 

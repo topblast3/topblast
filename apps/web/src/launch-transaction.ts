@@ -40,10 +40,16 @@ const launchFactoryAbi = [
   },
 ] as const;
 
-const emptyImageHash = `0x${"0".repeat(64)}` as const;
+export interface PreparedLaunchMetadata {
+  readonly uri: string;
+  readonly imageHash: `0x${string}`;
+}
 
-export function buildLaunchTransaction(draft: LaunchDraft, creator: `0x${string}`) {
-  const metadataUri = buildMetadataUri(draft);
+export function buildLaunchTransaction(
+  draft: LaunchDraft,
+  creator: `0x${string}`,
+  metadata: PreparedLaunchMetadata,
+) {
   const userSalt = keccak256(
     stringToHex(`${creator}:${Date.now()}:${crypto.randomUUID()}:${draft.symbol}`),
   );
@@ -55,7 +61,7 @@ export function buildLaunchTransaction(draft: LaunchDraft, creator: `0x${string}
       {
         name: draft.name.trim(),
         symbol: draft.symbol,
-        metadataURI: metadataUri,
+        metadataURI: metadata.uri,
         quote: zeroAddress,
         feeRecipient: creator,
         creatorFeeBps: 100,
@@ -63,17 +69,28 @@ export function buildLaunchTransaction(draft: LaunchDraft, creator: `0x${string}
         openingBuyNative: 0n,
         openingBuyMinTokens: 0n,
       },
-      emptyImageHash,
+      metadata.imageHash,
       userSalt,
     ],
   });
 }
 
-export function buildMetadataUri(draft: LaunchDraft): string {
+export function buildMetadataDocument(draft: LaunchDraft, imageUri: string) {
+  const telegram = draft.telegram.trim();
   const metadata = JSON.stringify({
     name: draft.name.trim(),
     symbol: draft.symbol,
     description: draft.description.trim(),
+    image: imageUri,
+    links: {
+      website: draft.website.trim(),
+      x: draft.xProfile.trim(),
+      ...(telegram ? { telegram: normalizeTelegram(telegram) } : {}),
+    },
   });
-  return `data:application/json,${encodeURIComponent(metadata)}`;
+  return metadata;
+}
+
+function normalizeTelegram(value: string): string {
+  return value.startsWith("@") ? `https://t.me/${value.slice(1)}` : value;
 }

@@ -11,15 +11,15 @@ Railway variable set.
 
 | Resource            | Exposure                | Current readiness                     |
 | ------------------- | ----------------------- | ------------------------------------- |
-| `topblast-web`      | Public domain           | Ready for a testnet build             |
-| `topblast-gateway`  | Public domain           | Ready after shared URLs exist         |
-| `topblast-backend`  | Railway private network | Ready after RPC configuration exists  |
-| `topblast-postgres` | Railway private network | Provisioned by Infrastructure as Code |
-| Indexer             | Private worker          | Pending PostgreSQL event adapter      |
-| Keeper              | Private worker          | Pending transaction adapter           |
+| `@topblast/web`     | Public domain           | Live on testnet                       |
+| `@topblast/gateway` | Public domain           | Live on testnet                       |
+| `@topblast/backend` | Railway private network | Live on testnet                       |
+| PostgreSQL          | Managed external URL    | Live with clean Topblast migrations   |
+| `@topblast/indexer` | Private worker          | Live and following finalized blocks   |
+| `@topblast/keeper`  | Private worker          | Disabled until its signer gate passes |
 
-The indexer and keeper remain intentionally absent instead of advertising a false healthy state.
-They will be added after their live testnet adapters pass verification.
+The keeper remains intentionally disabled instead of advertising a false healthy state. It will be
+enabled only after its live transaction adapter and signer controls pass verification.
 
 ## Initial Railway setup
 
@@ -31,6 +31,10 @@ They will be added after their live testnet adapters pass verification.
    - `TOPBLAST_RPC_URL`: the private Robinhood testnet RPC URL.
    - `TOPBLAST_ALLOWED_ORIGINS`: the final web origin, including `https://`.
    - `NEXT_PUBLIC_TOPBLAST_API_URL`: the final gateway origin, including `https://`.
+   - `TOPBLAST_WEB_URL`: the final web origin used to validate OAuth return URLs.
+   - `PINATA_JWT`: a dedicated testnet metadata-pinning credential.
+   - `X_CLIENT_ID` and `X_CLIENT_SECRET`: credentials for the Topblast X application.
+   - `X_REDIRECT_URI`: the exact public gateway callback ending in `/v1/auth/x/callback`.
 6. Run `npm run railway:plan` and review every proposed resource and variable reference.
 7. Apply the reviewed plan with `railway config apply`.
 8. Generate Railway public domains for `topblast-web` and `topblast-gateway`.
@@ -42,7 +46,7 @@ after they are created in the dashboard.
 
 ## Continuous deployment
 
-The three application services use the same GitHub source and protected `main` branch. A new commit
+The application services use the same GitHub source and protected `main` branch. A new commit
 triggers the matching service build. Health checks must pass before the new deployment replaces the
 previous deployment.
 
@@ -58,8 +62,8 @@ previous deployment.
 - Gateway receives the backend private Railway domain and allowed public origins.
 - Backend receives PostgreSQL through a Railway resource reference, read-only RPC configuration,
   and public deployed contract addresses. It does not receive deployer or keeper keys.
-- The future indexer receives PostgreSQL, read-only RPC, deployment block, and public addresses.
-- The future keeper receives its dedicated signer only after transaction and alert gates pass.
+- The indexer receives PostgreSQL, read-only RPC, deployment block, and public addresses.
+- The keeper receives its dedicated signer only after transaction and alert gates pass.
 
 ## Health checks
 
