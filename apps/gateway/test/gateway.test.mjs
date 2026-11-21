@@ -24,6 +24,24 @@ test("gateway forwards only a known route with request identity and CORS", async
   assert.equal(forwardedRequest.init.headers.get("x-request-id"), "request-1");
 });
 
+test("gateway forwards the market overview route used by Explore", async () => {
+  let forwardedUrl;
+  const gateway = configuredGateway(async (url) => {
+    forwardedUrl = url.toString();
+    return Response.json({
+      ok: true,
+      data: { tokensLaunched: 0, trades24h: 0, volume24h: "0" },
+    });
+  });
+
+  const response = await gateway(
+    new Request("https://api.topblast.example/v1/market/overview?chainId=46630"),
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(forwardedUrl, "http://backend.internal/v1/market/overview?chainId=46630");
+});
+
 test("gateway rejects unknown routes and origins before contacting upstream", async () => {
   let calls = 0;
   const gateway = configuredGateway(async () => {

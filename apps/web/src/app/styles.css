@@ -1618,30 +1618,21 @@ select {
 }
 .explore-heading {
   display: flex;
-  align-items: end;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 30px;
+  margin-bottom: 38px;
+}
+.explore-heading .page-heading {
+  margin-bottom: 0;
 }
 .stats-grid {
-  margin: 0 0 20px;
+  margin: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   border: 1px solid var(--line);
 }
 
-.market-overview-error {
-  align-items: center;
-  background: var(--surface-raised);
-  border: 1px solid var(--danger);
-  display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  padding: 1rem;
-}
-
-.market-overview-error p {
-  margin: 0.25rem 0 0;
-}
 .stats-grid > div {
   min-height: 90px;
   padding: 17px;
@@ -1663,8 +1654,8 @@ select {
 }
 .filter-bar {
   min-height: 64px;
-  margin-bottom: 20px;
-  padding: 10px 12px;
+  margin-top: 20px;
+  padding: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1698,7 +1689,7 @@ select {
   width: 250px;
 }
 .explore-results {
-  min-height: 300px;
+  margin-top: 20px;
 }
 .page-state {
   min-height: 70vh;

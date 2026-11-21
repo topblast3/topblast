@@ -4,6 +4,7 @@ const routes = [
   { method: "GET", pattern: /^\/v1\/health$/u },
   { method: "GET", pattern: /^\/v1\/tokens(?:\/0x[a-fA-F0-9]{40})?$/u },
   { method: "GET", pattern: /^\/v1\/tokens\/0x[a-fA-F0-9]{40}\/(?:route|pool|metadata)$/u },
+  { method: "GET", pattern: /^\/v1\/market\/overview$/u },
   { method: "GET", pattern: /^\/v1\/feed$/u },
   { method: "POST", pattern: /^\/v1\/quotes$/u },
 ];

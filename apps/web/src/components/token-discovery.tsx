@@ -30,6 +30,10 @@ export function TokenDiscovery({ limit }: Readonly<{ limit: number }>) {
         });
         const payload = (await response.json()) as TokenApiResponse;
         if (!response.ok || !payload.ok || !payload.data) {
+          console.error("Topblast token discovery was rejected", {
+            message: payload.error?.message ?? "Tokens could not be loaded.",
+            requestId: payload.error?.requestId ?? response.headers.get("x-request-id"),
+          });
           setState(
             failed(payload.error?.message ?? "Tokens could not be loaded. Please try again", {
               retryable: payload.error?.retryable ?? true,
@@ -39,8 +43,9 @@ export function TokenDiscovery({ limit }: Readonly<{ limit: number }>) {
           return;
         }
         setState({ status: "success", data: payload.data.map(tokenListItem) });
-      } catch {
+      } catch (error) {
         if (signal?.aborted) return;
+        console.error("Topblast token discovery request failed", error);
         setState(failed("Topblast could not be reached. Check your connection and try again"));
       }
     },
@@ -55,24 +60,7 @@ export function TokenDiscovery({ limit }: Readonly<{ limit: number }>) {
 
   const view = presentTokenList(state);
   if (view.kind === "loading") return <TokenLoading />;
-  if (view.kind === "empty") return <Empty title={view.title} description={view.description} />;
-  if (view.kind === "error") {
-    return (
-      <div className="state-card state-error" role="alert">
-        <span className="state-icon" aria-hidden="true">
-          !
-        </span>
-        <h3>{view.title}</h3>
-        <p>{view.description}</p>
-        {view.requestId ? <small>Support ID: {view.requestId}</small> : null}
-        {view.canRetry ? (
-          <button className="button button-secondary" type="button" onClick={() => void load()}>
-            Try again
-          </button>
-        ) : null}
-      </div>
-    );
-  }
+  if (view.kind === "empty" || view.kind === "error") return null;
   return (
     <div className="token-grid">
       {view.items.map((token) => (
@@ -117,21 +105,6 @@ function tokenListItem(token: TokenDetail): TokenListItem {
     lifecycle: token.lifecycle,
     graduationProgressPercent: graduationProgress(token),
   };
-}
-
-function Empty({ title, description }: Readonly<{ title: string; description: string }>) {
-  return (
-    <div className="state-card" role="status">
-      <span className="state-icon" aria-hidden="true">
-        ✦
-      </span>
-      <h3>{title}</h3>
-      <p>{description}</p>
-      <Link className="button button-primary" href="/launch">
-        Launch the first token
-      </Link>
-    </div>
-  );
 }
 
 function TokenLoading() {
