@@ -32,7 +32,7 @@ export default function HomePage() {
               direction={131}
             />
           </div>
-          <p className="hero-status">Live on Robinhood Chain</p>
+          <p className="hero-status">Built for Robinhood Chain</p>
           <h1 id="hero-title">
             Fair launches.
             <br />
@@ -56,14 +56,15 @@ export default function HomePage() {
         <section className="protocol-strip" aria-label="Protocol guarantees">
           <Fact label="Supply" value="1,000,000,000" detail="Minted once to the curve" />
           <Fact label="Creator allocation" value="0%" detail="No team or presale tokens" />
-          <Fact label="Graduation" value="Automatic" detail="Keeper-driven to Uniswap v4" />
+          <Fact label="Graduation" value="~$5K MC" detail="Automatic migration to Uniswap v4" />
           <Fact label="Liquidity" value="Burned" detail="Position NFT sent to dead address" />
         </section>
 
         <section className="editorial-section curve-section" id="how-it-works">
           <SectionIntro index="01" label="How it works" title="One curve. One destination.">
-            Every buy moves the price along a transparent bonding curve. When the graduation target
-            is reached, reserves migrate into a Uniswap v4 pool and the position is burned.
+            Every buy moves the price along a transparent bonding curve. At approximately $5K
+            market cap, reserves migrate automatically into a Uniswap v4 pool and the position is
+            burned.
           </SectionIntro>
           <BondingCurveVisual />
         </section>

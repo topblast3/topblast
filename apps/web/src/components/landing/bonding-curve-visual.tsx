@@ -1,15 +1,10 @@
-"use client";
-
-import { useNetwork } from "../network-provider";
-
-// Both Robinhood launch profiles start with a virtual native reserve equal to
-// 40% of the graduation threshold, so the curve shape is shared across networks.
+// The landing page presents the production mainnet economics. Testnet-specific
+// thresholds remain visible only inside the application.
 const virtualReserveRatio = 0.4;
 const chart = { left: 24, right: 976, top: 48, bottom: 300 } as const;
 const graduationX = 720;
 
 export function BondingCurveVisual() {
-  const { network } = useNetwork();
   const points = curvePoints();
   const linePath = points.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x},${y}`).join(" ");
   const last = points[points.length - 1] ?? [graduationX, chart.top];
@@ -71,7 +66,7 @@ export function BondingCurveVisual() {
           y={chart.top - 20}
           textAnchor="end"
         >
-          Graduation · {network.graduationThreshold}
+          Graduation · ~$5K market cap
         </text>
         <text className="curve-visual-label" x={chart.right} y={last[1] - 40} textAnchor="end">
           Uniswap v4
