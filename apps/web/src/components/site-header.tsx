@@ -15,13 +15,13 @@ function LandingHeader() {
   return (
     <header className="landing-header">
       <nav aria-label="Landing sections" className="numbered-nav">
-        <Link href="#route">01 Route</Link>
-        <Link href="#mechanism">02 Mechanism</Link>
+        <Link href="#how-it-works">01 How it works</Link>
+        <Link href="#lifecycle">02 Lifecycle</Link>
       </nav>
       <Brand />
       <nav aria-label="More landing sections" className="numbered-nav numbered-nav-right">
-        <Link href="#fees">03 Fees</Link>
-        <Link href="#pairs">04 Pairs</Link>
+        <Link href="#buyback">03 Buyback</Link>
+        <Link href="#security">04 Security</Link>
       </nav>
       <Link className="box-link" href="/explore">
         App
@@ -80,7 +80,7 @@ function WalletControl() {
     const wrongNetwork = state.snapshot.chainId !== network.chainId;
     return (
       <button
-        className={`wallet-control${wrongNetwork ? " wallet-warning" : ""}`}
+        className={`wallet-control${wrongNetwork ? " wallet-warning" : " wallet-connected"}`}
         type="button"
         disabled={!wrongNetwork}
         onClick={wrongNetwork ? () => void switchNetwork() : undefined}
@@ -93,7 +93,12 @@ function WalletControl() {
 
   if (state.status === "unsupported") {
     return (
-      <button className="wallet-control" type="button" disabled title="Install an EVM wallet">
+      <button
+        className="wallet-control wallet-unavailable"
+        type="button"
+        disabled
+        title="Install an EVM wallet"
+      >
         Wallet unavailable
       </button>
     );

@@ -1,168 +1,198 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { TokenDiscovery } from "../components/token-discovery";
+import { BondingCurveVisual } from "../components/landing/bonding-curve-visual";
+import {
+  BuybackFlow,
+  buybackShareLabel,
+  creatorFeeRange,
+  LifecycleIllustration,
+  type LifecycleStep,
+  protocolFeeLabel,
+} from "../components/landing/landing-illustrations";
+import PatternWaves from "../components/pattern-waves/PatternWaves";
 
 export default function HomePage() {
   return (
     <>
-      <section className="protocol-strip" aria-label="Protocol summary">
-        <Metric label="Protocol" lines={["Topblast", "Launchpad"]} />
-        <Metric label="Networks" lines={["Robinhood Chain", networkStage()]} />
-        <Metric label="System" lines={["Curve · V4 · Burn", "Onchain only"]} />
-        <Metric label="Graduation" lines={[graduationThreshold(), "Native raised"]} />
-      </section>
-
-      <section className="landing-hero">
-        <div className="halftone-field" aria-hidden="true" />
-        <div className="hero-status">● [ Live ] · Robinhood Chain</div>
-        <div className="chain-pill">Robinhood Chain · {networkStage()}</div>
-        <h1>
-          Fair launches.
-          <br />
-          Burned liquidity.
-        </h1>
-        <div className="hero-panel">
-          <p>
-            Every Topblast token starts with a fixed supply of 1,000,000,000. None goes to the
-            creator. The full supply starts on a bonding curve and graduates to Uniswap v4.
+      <div className="landing-dark">
+        <section className="landing-hero" aria-labelledby="hero-title">
+          <div className="hero-background" aria-hidden="true">
+            <PatternWaves
+              preset="silk"
+              color="#ffffff"
+              backgroundColor="#000000"
+              fade="center"
+              interactive
+              cursorSize={50}
+              cursorStrength={0.6}
+              shine={0.65}
+              contrast={1.05}
+              scale={0.7}
+              direction={131}
+            />
+          </div>
+          <p className="hero-status">Live on Robinhood Chain</p>
+          <h1 id="hero-title">
+            Fair launches.
+            <br />
+            <span>Burned liquidity.</span>
+          </h1>
+          <div className="hero-panel">
+            <p>
+              Every Topblast token starts with a fixed supply of 1,000,000,000. None goes to the
+              creator. The full supply starts on a bonding curve and graduates to Uniswap v4.
+            </p>
+            <div className="split-actions">
+              <Link href="/explore">Open app</Link>
+              <Link href="/launch">Launch a token</Link>
+            </div>
+          </div>
+          <p className="hero-wordmark" aria-hidden="true">
+            Topblast
           </p>
-          <div className="split-actions">
-            <Link href="/explore">Open app</Link>
-            <Link href="/launch">Launch a token</Link>
-          </div>
-        </div>
-        <div className="curve-label">[ Curve 01 ] 0 → {graduationThreshold()} native</div>
-      </section>
+        </section>
 
-      <section className="manifesto-bar" aria-label="Launch route">
-        <span>Launch</span>
-        <i>✦</i>
-        <span>Curve</span>
-        <i>✦</i>
-        <span>Graduate</span>
-        <i>✦</i>
-        <span>Burn</span>
-      </section>
+        <section className="protocol-strip" aria-label="Protocol guarantees">
+          <Fact label="Supply" value="1,000,000,000" detail="Minted once to the curve" />
+          <Fact label="Creator allocation" value="0%" detail="No team or presale tokens" />
+          <Fact label="Graduation" value="Automatic" detail="Keeper-driven to Uniswap v4" />
+          <Fact label="Liquidity" value="Burned" detail="Position NFT sent to dead address" />
+        </section>
 
-      <section className="editorial-section" id="route">
-        <SectionIntro number="001" label="Route" title="From first buy to burned liquidity.">
-          A token starts on the curve, where every buy moves the price. It ends in a Uniswap v4 pool
-          whose position NFT is permanently burned.
+        <section className="editorial-section curve-section" id="how-it-works">
+          <SectionIntro index="01" label="How it works" title="One curve. One destination.">
+            Every buy moves the price along a transparent bonding curve. When the graduation target
+            is reached, reserves migrate into a Uniswap v4 pool and the position is burned.
+          </SectionIntro>
+          <BondingCurveVisual />
+        </section>
+      </div>
+
+      <section className="editorial-section" id="lifecycle">
+        <SectionIntro index="02" label="Lifecycle" title="Four steps, enforced onchain.">
+          From deterministic deployment to permanent liquidity, every stage is executed by contracts
+          and an automated keeper. There is no withdrawal step.
         </SectionIntro>
-        <div className="route-diagram">
-          <div>
-            <small>Bonding curve</small>
-            <strong>0</strong>
-            <span>Native raised</span>
-          </div>
-          <div className="route-line">
-            <span />
-          </div>
-          <div>
-            <small>Uniswap v4</small>
-            <strong>LP</strong>
-            <span>Position burned</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="editorial-section" id="mechanism">
-        <SectionIntro number="002" label="Mechanism" title="Four steps. No withdrawal step.">
-          The complete lifecycle is enforced onchain, from deterministic deployment to permanent LP
-          disposition.
-        </SectionIntro>
-        <ol className="mechanism-grid">
-          <Mechanism number="01" title="Launch">
-            The factory creates a fixed-supply token and its curve in one transaction.
-          </Mechanism>
-          <Mechanism number="02" title="Curve">
-            Buys and sells route through the curve with recipient-aware protection.
-          </Mechanism>
-          <Mechanism number="03" title="Graduate">
-            The keeper simulates and submits graduation when the target is reached.
-          </Mechanism>
-          <Mechanism number="04" title="Burn">
-            The LP position NFT and residual token supply go to the dead address.
-          </Mechanism>
+        <ol className="lifecycle-grid">
+          <LifecycleCard step="launch" number="01" title="Launch">
+            The factory deploys a plain fixed-supply ERC-20 and its curve in a single transaction.
+          </LifecycleCard>
+          <LifecycleCard step="curve" number="02" title="Trade the curve">
+            Buys and sells route through the curve with recipient-aware protection and limits.
+          </LifecycleCard>
+          <LifecycleCard step="graduate" number="03" title="Graduate">
+            The keeper simulates and submits graduation the moment the target is reached.
+          </LifecycleCard>
+          <LifecycleCard step="burn" number="04" title="Burn">
+            The LP position NFT and residual supply are sent to the dead address, permanently.
+          </LifecycleCard>
         </ol>
       </section>
 
-      <section className="editorial-section selected-tokens" aria-labelledby="selected-title">
-        <SectionIntro
-          number="003"
-          label="Selected tokens"
-          title="About to graduate."
-          id="selected-title"
-        >
-          Live indexed launches on the selected Robinhood network.
-        </SectionIntro>
-        <TokenDiscovery limit={6} />
+      <section className="editorial-section buyback-section" id="buyback">
+        <div className="buyback-panel">
+          <SectionIntro index="03" label="Buyback & burn" title="Volume that reduces supply.">
+            {`A ${protocolFeeLabel()} protocol fee is taken on every trade. ${buybackShareLabel()} of it funds a capped buyback operator that buys from the market and burns what it buys.`}
+          </SectionIntro>
+          <BuybackFlow />
+          <ul className="buyback-points">
+            <li>
+              <strong>Capped operator</strong>
+              <span>The buyback wallet can only spend within a vault-enforced cap.</span>
+            </li>
+            <li>
+              <strong>Verifiable burns</strong>
+              <span>Every buyback ends in a transfer to the dead address you can audit.</span>
+            </li>
+            <li>
+              <strong>Creator earnings</strong>
+              <span>{`Creators choose a ${creatorFeeRange()} fee once, at launch.`}</span>
+            </li>
+          </ul>
+        </div>
       </section>
 
-      <section className="editorial-section compact-section" id="fees">
-        <SectionIntro number="004" label="Fees" title="Clear before every trade.">
-          The quote shows protocol fee, creator fee, minimum received, and whether simulation
-          succeeded before a transaction can be submitted.
+      <section className="editorial-section" id="security">
+        <SectionIntro index="04" label="Security" title="Plain ERC-20. Nothing to upgrade.">
+          Topblast tokens are deployed directly, without proxies or privileged roles. Protocol
+          administration sits behind a multisig Safe and a 48-hour timelock.
         </SectionIntro>
+        <div className="guarantee-grid">
+          {["No owner", "No extra mint", "No tax", "No blacklist", "No pause", "No proxy"].map(
+            (item) => (
+              <span key={item}>{item}</span>
+            ),
+          )}
+        </div>
+        <div className="information-actions">
+          <Link className="button" href="/security">
+            Read the security model
+          </Link>
+          <Link className="button button-secondary" href="/fees">
+            See the fee model
+          </Link>
+        </div>
       </section>
 
-      <section className="editorial-section compact-section" id="pairs">
-        <SectionIntro number="005" label="Pairs" title="Robinhood native first.">
-          The first release uses native ETH on Robinhood Chain. Additional quote assets stay
-          unavailable until their contracts and liquidity paths are independently verified.
-        </SectionIntro>
+      <section className="landing-cta" aria-labelledby="cta-title">
+        <h2 id="cta-title">
+          Launch in one transaction.
+          <br />
+          <span>Graduate without lifting a finger.</span>
+        </h2>
+        <div className="split-actions">
+          <Link href="/explore">Explore tokens</Link>
+          <Link href="/launch">Launch a token</Link>
+        </div>
       </section>
     </>
   );
 }
 
-function Metric({ label, lines }: Readonly<{ label: string; lines: readonly string[] }>) {
+function Fact({
+  label,
+  value,
+  detail,
+}: Readonly<{ label: string; value: string; detail: string }>) {
   return (
     <div>
       <small>{label}</small>
-      {lines.map((line) => (
-        <span key={line}>{line}</span>
-      ))}
+      <span>{value}</span>
+      <span>{detail}</span>
     </div>
   );
 }
 
 function SectionIntro({
-  number,
+  index,
   label,
   title,
   children,
-  id,
-}: Readonly<{ number: string; label: string; title: string; children: string; id?: string }>) {
+}: Readonly<{ index: string; label: string; title: string; children: ReactNode }>) {
   return (
     <header className="section-intro">
       <p>
-        [ {label} ] {number}
+        {label} <em>{index}</em>
       </p>
-      <h2 id={id}>{title}</h2>
+      <h2>{title}</h2>
       <span>{children}</span>
     </header>
   );
 }
 
-function Mechanism({
+function LifecycleCard({
+  step,
   number,
   title,
   children,
-}: Readonly<{ number: string; title: string; children: string }>) {
+}: Readonly<{ step: LifecycleStep; number: string; title: string; children: string }>) {
   return (
     <li>
-      <small># {number}</small>
+      <LifecycleIllustration step={step} />
+      <small>{number}</small>
       <h3>{title}</h3>
       <p>{children}</p>
     </li>
   );
-}
-
-function networkStage(): string {
-  return process.env.NEXT_PUBLIC_TOPBLAST_STAGE === "mainnet" ? "Mainnet" : "Testnet";
-}
-
-function graduationThreshold(): string {
-  return process.env.NEXT_PUBLIC_TOPBLAST_STAGE === "mainnet" ? "0.62 ETH" : "0.1 ETH";
 }
