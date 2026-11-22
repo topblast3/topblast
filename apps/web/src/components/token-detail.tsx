@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { failed, loading, type AsyncState } from "../async-state";
@@ -32,6 +31,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (!isAddress(address)) {
+        console.error("Topblast token detail rejected an invalid address", { address });
         setState(failed("This token address is not valid.", { retryable: false }));
         return;
       }
@@ -44,6 +44,11 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
         });
         const payload = (await response.json()) as TokenApiResponse;
         if (!response.ok || !payload.ok || !payload.data) {
+          console.error("Topblast token detail was rejected", {
+            address,
+            message: payload.error?.message ?? "Token details could not be loaded.",
+            requestId: payload.error?.requestId ?? response.headers.get("x-request-id"),
+          });
           setState(
             failed(payload.error?.message ?? "Token details could not be loaded.", {
               retryable: payload.error?.retryable ?? response.status >= 500,
@@ -53,8 +58,9 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
           return;
         }
         setState({ status: "success", data: payload.data });
-      } catch {
+      } catch (error) {
         if (signal?.aborted) return;
+        console.error("Topblast token detail request failed", { address, error });
         setState(failed("Topblast could not be reached. Check your connection and try again."));
       }
     },
@@ -69,15 +75,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
 
   const view = presentTokenDetail(state);
   if (view.kind === "loading") return <TokenDetailLoading />;
-  if (view.kind === "error") {
-    return (
-      <TokenDetailError
-        message={view.message}
-        requestId={view.requestId}
-        retry={view.canRetry ? () => void load() : null}
-      />
-    );
-  }
+  if (view.kind === "error") return null;
 
   const { token, progressPercent } = view;
   return (
@@ -129,10 +127,10 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
 function TokenMetrics({ token }: Readonly<{ token: TokenDetailData }>) {
   return (
     <dl className="token-metrics">
-      <Metric label="Price" value="Awaiting indexed trade" />
-      <Metric label="Market cap" value="Awaiting indexed trade" />
+      <Metric label="Price" value="" />
+      <Metric label="Market cap" value="" />
       <Metric label="Raised" value={`${formatNativeWei(token.nativeRaised)} ETH`} />
-      <Metric label="Holders" value="Indexing unavailable" />
+      <Metric label="Holders" value="" />
     </dl>
   );
 }
@@ -141,7 +139,7 @@ function Metric({ label, value }: Readonly<{ label: string; value: string }>) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd>{value || <span aria-hidden="true">&nbsp;</span>}</dd>
     </div>
   );
 }
@@ -154,12 +152,9 @@ function EmptyChart() {
           <h2 id="chart-title">Onchain price</h2>
           <p>Built from confirmed curve and pool swaps.</p>
         </div>
-        <span className="data-status">No indexed trades</span>
       </div>
-      <div className="chart-empty" role="status">
+      <div className="chart-empty" aria-hidden="true">
         <span className="chart-line" aria-hidden="true" />
-        <strong>Waiting for the first indexed trade</strong>
-        <p>The chart will populate automatically after trade indexing is connected.</p>
       </div>
     </section>
   );
@@ -245,7 +240,13 @@ function ActivityPanel() {
   return (
     <section className="data-panel activity-panel" aria-labelledby="activity-title">
       <div className="activity-tabs" role="tablist" aria-label="Token activity">
-        <button className="activity-tab-active" type="button" role="tab" aria-selected="true">
+        <button
+          id="activity-title"
+          className="activity-tab-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+        >
           Trades
         </button>
         <button type="button" role="tab" aria-selected="false" disabled>
@@ -255,10 +256,7 @@ function ActivityPanel() {
           Creator fees
         </button>
       </div>
-      <div className="activity-empty" role="tabpanel">
-        <strong id="activity-title">No trades indexed</strong>
-        <p>Confirmed token activity will appear here when the event index is available.</p>
-      </div>
+      <div className="activity-empty" role="tabpanel" aria-labelledby="activity-title" />
     </section>
   );
 }
@@ -273,37 +271,6 @@ function TokenDetailLoading() {
           <div className="data-panel chart-panel token-detail-skeleton" />
         </div>
         <div className="trade-panel token-detail-skeleton" />
-      </div>
-    </div>
-  );
-}
-
-function TokenDetailError({
-  message,
-  requestId,
-  retry,
-}: Readonly<{
-  message: string;
-  requestId: string | null;
-  retry: (() => void) | null;
-}>) {
-  return (
-    <div className="state-card state-error" role="alert">
-      <span className="state-icon" aria-hidden="true">
-        !
-      </span>
-      <h1>Token could not be loaded</h1>
-      <p>{message}</p>
-      {requestId ? <small>Support ID: {requestId}</small> : null}
-      <div className="state-actions">
-        {retry ? (
-          <button className="button" type="button" onClick={retry}>
-            Try again
-          </button>
-        ) : null}
-        <Link className="button button-secondary" href="/explore">
-          Back to Explore
-        </Link>
       </div>
     </div>
   );

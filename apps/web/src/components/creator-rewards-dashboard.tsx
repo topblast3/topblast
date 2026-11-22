@@ -64,22 +64,9 @@ export function CreatorRewardsDashboard() {
         <RewardSummary label="Lifetime rewards" />
         <RewardSummary label="Created tokens" />
       </dl>
-      <div className="notice-panel rewards-api-notice" role="status">
-        <strong>Rewards index is not connected yet</strong>
-        <p>
-          Your wallet is connected to the correct network. Reward balances and claims remain
-          unavailable until the creator-fee API and reviewed contracts are published.
-        </p>
-      </div>
       <div className="rewards-panels">
-        <RewardEmpty
-          title="Created tokens"
-          description="Tokens that assign creator fees to this wallet will appear here."
-        />
-        <RewardEmpty
-          title="Claim history"
-          description="Confirmed creator-fee claims will appear here after rewards indexing is enabled."
-        />
+        <RewardPanel title="Created tokens" />
+        <RewardPanel title="Claim history" />
       </div>
     </>
   );
@@ -108,17 +95,17 @@ function RewardSummary({ label }: Readonly<{ label: string }>) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>—</dd>
-      <small>Rewards API unavailable</small>
+      <dd aria-hidden="true">&nbsp;</dd>
+      <small aria-hidden="true">&nbsp;</small>
     </div>
   );
 }
 
-function RewardEmpty({ title, description }: Readonly<{ title: string; description: string }>) {
+function RewardPanel({ title }: Readonly<{ title: string }>) {
   return (
     <section className="data-panel reward-empty">
       <h2>{title}</h2>
-      <p>{description}</p>
+      <p aria-hidden="true">&nbsp;</p>
     </section>
   );
 }

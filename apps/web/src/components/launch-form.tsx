@@ -20,8 +20,20 @@ const initialDraft: LaunchDraft = {
 type SubmissionState =
   | { readonly kind: "idle" }
   | { readonly kind: "signing" }
+  | { readonly kind: "confirming"; readonly hash: `0x${string}` }
+  | { readonly kind: "indexing"; readonly hash: `0x${string}` }
+  | {
+      readonly kind: "indexed";
+      readonly hash: `0x${string}`;
+      readonly token: `0x${string}`;
+    }
   | { readonly kind: "submitted"; readonly hash: `0x${string}` }
   | { readonly kind: "error"; readonly message: string };
+
+interface IndexedToken {
+  readonly address: `0x${string}`;
+  readonly launchTransactionHash: `0x${string}`;
+}
 
 type XConnection =
   | { readonly kind: "disconnected" }
@@ -129,7 +141,11 @@ export function LaunchForm() {
         data,
         value: "0x0",
       });
-      setSubmission({ kind: "submitted", hash });
+      setSubmission({ kind: "confirming", hash });
+      await wallet.waitForTransaction(hash);
+      setSubmission({ kind: "indexing", hash });
+      const token = await waitForIndexedToken(hash, network.chainId);
+      setSubmission(token ? { kind: "indexed", hash, token } : { kind: "submitted", hash });
     } catch (error) {
       setSubmission({ kind: "error", message: submissionError(error) });
     }
@@ -289,12 +305,20 @@ export function LaunchForm() {
           type="submit"
           disabled={
             submission.kind === "signing" ||
+            submission.kind === "confirming" ||
+            submission.kind === "indexing" ||
             network.factoryAddress === null ||
             !isValid ||
             xConnection.kind !== "connected"
           }
         >
-          {submission.kind === "signing" ? "Confirm in wallet…" : "Launch on testnet"}
+          {submission.kind === "signing"
+            ? "Confirm in wallet…"
+            : submission.kind === "confirming"
+              ? "Confirming onchain…"
+              : submission.kind === "indexing"
+                ? "Adding to Explore…"
+                : "Launch on testnet"}
         </button>
         <SubmissionMessage submission={submission} explorerUrl={network.explorerUrl} />
         {wasReviewed && isValid && submission.kind === "idle" ? (
@@ -357,6 +381,37 @@ function apiUrl(): string {
   return process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
 }
 
+async function waitForIndexedToken(
+  hash: `0x${string}`,
+  chainId: number,
+): Promise<`0x${string}` | null> {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    try {
+      const response = await fetch(`${apiUrl()}/v1/tokens?chainId=${chainId}&limit=100`, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as {
+        readonly ok?: boolean;
+        readonly data?: readonly IndexedToken[];
+      };
+      const token = payload.data?.find(
+        (candidate) => candidate.launchTransactionHash.toLowerCase() === hash.toLowerCase(),
+      );
+      if (response.ok && payload.ok && token) return token.address;
+    } catch (error) {
+      console.error("Topblast launch indexing check failed", { hash, error });
+    }
+    await delay(2_000);
+  }
+  console.error("Topblast launch was confirmed but did not reach Explore in time", { hash });
+  return null;
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
 function xConnectionMessage(connection: XConnection): string {
   if (connection.kind === "connected") return "Verified and required for launch.";
   if (connection.kind === "error") return connection.message;
@@ -395,12 +450,38 @@ function SubmissionMessage({
   submission,
   explorerUrl,
 }: Readonly<{ submission: SubmissionState; explorerUrl: string }>) {
+  if (submission.kind === "confirming") {
+    return (
+      <p className="form-status" role="status">
+        Transaction submitted. Waiting for onchain confirmation.
+      </p>
+    );
+  }
+  if (submission.kind === "indexing") {
+    return (
+      <p className="form-status" role="status">
+        Launch confirmed. Waiting for the token to appear in Explore.
+      </p>
+    );
+  }
+  if (submission.kind === "indexed") {
+    return (
+      <p className="form-status" role="status">
+        Token launched and indexed. <a href={`/token/${submission.token}`}>Open token</a>{" · "}
+        <a href="/explore">View in Explore</a>{" · "}
+        <a href={`${explorerUrl}/tx/${submission.hash}`} target="_blank" rel="noreferrer">
+          View transaction
+        </a>
+      </p>
+    );
+  }
   if (submission.kind === "submitted") {
     return (
       <p className="form-status" role="status">
-        Transaction submitted.{" "}
+        Launch confirmed. Indexing is taking longer than expected.{" "}
+        <a href="/explore">Check Explore</a>{" · "}
         <a href={`${explorerUrl}/tx/${submission.hash}`} target="_blank" rel="noreferrer">
-          View on explorer
+          View transaction
         </a>
       </p>
     );
