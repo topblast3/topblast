@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Security model",
@@ -11,7 +12,7 @@ export default function SecurityPage() {
       <div className="page-heading">
         <p className="eyebrow">Protocol safeguards</p>
         <h1 id="security-title">Security</h1>
-        <p>What the protocol enforces, and what remains unavailable before testnet release.</p>
+        <p>What the protocol enforces for every token launched through Topblast.</p>
       </div>
       <div className="information-grid">
         <Info
@@ -27,19 +28,34 @@ export default function SecurityPage() {
           text="Graduated liquidity positions are burned instead of remaining under operator control."
         />
         <Info
-          title="Delayed governance"
-          text="Sensitive contract ownership is designed to move behind a 48-hour timelock before release."
+          title="Immutable fees"
+          text="Protocol fee, creator fee ceiling and protocol split are contract constants that no administrator can change."
         />
       </div>
+      <SecurityNotice />
+    </section>
+  );
+}
+
+function SecurityNotice() {
+  return (
+    <>
       <div className="notice-panel security-notice">
-        <strong>No deployment claim</strong>
+        <strong>Verify before you interact</strong>
         <p>
-          These are implemented contract properties. Public testnet addresses, explorer
-          verification, ownership-transfer evidence, and release approval have not been published
-          yet.
+          Every Topblast contract on Robinhood Chain Testnet is listed in the docs with a direct
+          explorer link. Always confirm an address there before signing.
         </p>
       </div>
-    </section>
+      <div className="information-actions">
+        <Link className="button" href="/docs#contracts">
+          Deployed contracts
+        </Link>
+        <Link className="button button-secondary" href="/docs#security">
+          Full security model
+        </Link>
+      </div>
+    </>
   );
 }
 

@@ -1,55 +1,56 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { DocsContracts } from "../../components/docs/docs-contracts";
+import { DocsNav } from "../../components/docs/docs-nav";
+import { DocsOverview } from "../../components/docs/docs-overview";
+import { DocsFees, DocsSecurity } from "../../components/docs/docs-security";
+import { DocsTerms } from "../../components/docs/docs-terms";
+import { MotionController } from "../../components/motion/motion-controller";
+import { Coin3D } from "../../components/three/coin-3d";
+import { Scene3D } from "../../components/three/scene-3d";
+
 export const metadata: Metadata = {
-  title: "How Topblast works",
-  description: "A concise guide to launching and trading tokens through Topblast.",
+  title: "Docs",
+  description:
+    "How Topblast works, its security model, terms of use and every deployed contract address on Robinhood Chain Testnet.",
 };
 
 export default function DocsPage() {
   return (
-    <section className="section page-section information-page" aria-labelledby="docs-title">
-      <div className="page-heading">
-        <p className="eyebrow">Product guide</p>
-        <h1 id="docs-title">How it works</h1>
-        <p>From a fixed-supply launch to permanently burned v4 liquidity.</p>
+    <div className="docs-page">
+      <MotionController />
+      <header className="docs-hero">
+        <Scene3D label="A Topblast token coin. Drag to rotate it." className="docs-coin">
+          <Coin3D size={200} />
+        </Scene3D>
+        <p className="eyebrow">Documentation</p>
+        <h1 id="docs-title">Topblast docs</h1>
+        <p>
+          Everything you need to launch, trade and verify Topblast tokens on Robinhood Chain: the
+          lifecycle, fees, security model, contract addresses and terms of use.
+        </p>
+        <div className="information-actions">
+          <Link className="button" href="#contracts">
+            Contract addresses
+          </Link>
+          <Link className="button button-secondary" href="/launch">
+            Launch a token
+          </Link>
+        </div>
+      </header>
+      <div className="docs-layout">
+        <aside className="docs-aside">
+          <DocsNav />
+        </aside>
+        <article className="docs-content" aria-labelledby="docs-title">
+          <DocsOverview />
+          <DocsFees />
+          <DocsSecurity />
+          <DocsContracts />
+          <DocsTerms />
+        </article>
       </div>
-      <ol className="docs-steps">
-        <li>
-          <strong>Prepare the token</strong>
-          <span>
-            Choose the permanent name, ticker, media, links, fee recipient, and creator fee.
-          </span>
-        </li>
-        <li>
-          <strong>Trade on the curve</strong>
-          <span>
-            Buy and sell through a recipient-aware bonding curve while progress remains visible.
-          </span>
-        </li>
-        <li>
-          <strong>Graduate automatically</strong>
-          <span>
-            At 0.1 ETH on testnet or 0.62 ETH on mainnet, the keeper can move liquidity into Uniswap
-            v4.
-          </span>
-        </li>
-        <li>
-          <strong>Continue on v4</strong>
-          <span>
-            The Topblast hook preserves fee accounting while the LP position remains permanently
-            burned.
-          </span>
-        </li>
-      </ol>
-      <div className="information-actions">
-        <Link className="button" href="/explore">
-          Explore tokens
-        </Link>
-        <Link className="button button-secondary" href="/launch">
-          Prepare a launch
-        </Link>
-      </div>
-    </section>
+    </div>
   );
 }

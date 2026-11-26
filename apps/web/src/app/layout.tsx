@@ -3,10 +3,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { NetworkProvider } from "../components/network-provider";
-import { SiteHeader } from "../components/site-header";
+import { SiteHeader, XIcon } from "../components/site-header";
 import { WalletProvider } from "../components/wallet-provider";
 import { initialNetworkStage } from "../network-state";
 import "./styles.css";
+import "./experience.css";
+import "./docs.css";
+import "./three.css";
+import "./pull.css";
 
 export const metadata: Metadata = {
   applicationName: "Topblast",
@@ -22,7 +26,10 @@ export const metadata: Metadata = {
     "community tokens",
   ],
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg" },
+  icons: {
+    icon: [{ url: "/topblast-logo-64.png", sizes: "64x64", type: "image/png" }],
+    apple: [{ url: "/topblast-logo-192.png", sizes: "192x192", type: "image/png" }],
+  },
   robots: { index: true, follow: true },
 };
 
@@ -40,11 +47,27 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
             <SiteHeader />
             <main id="main">{children}</main>
             <footer className="site-footer">
-              <p>Topblast is built for Robinhood Chain.</p>
+              <Link className="footer-brand" href="/" aria-label="Topblast home">
+                <img src="/topblast-logo-192.png" alt="" width="56" height="56" />
+                <span>
+                  <strong>Topblast</strong>
+                  <small>Built for Robinhood Chain.</small>
+                </span>
+              </Link>
               <nav aria-label="Footer navigation">
                 <Link href="/docs">Docs</Link>
                 <Link href="/security">Security</Link>
                 <Link href="/status">Status</Link>
+                <a
+                  className="footer-social-link"
+                  href="https://x.com/topblast3"
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Topblast on X"
+                  title="Follow @topblast3 on X"
+                >
+                  <XIcon />
+                </a>
               </nav>
             </footer>
           </WalletProvider>

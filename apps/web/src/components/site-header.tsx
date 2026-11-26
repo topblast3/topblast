@@ -16,13 +16,15 @@ function LandingHeader() {
     <header className="landing-header">
       <nav aria-label="Landing sections" className="numbered-nav">
         <Link href="#how-it-works">01 How it works</Link>
-        <Link href="#lifecycle">02 Lifecycle</Link>
+        <Link href="#token-safety">03 Token safety</Link>
       </nav>
       <Brand />
       <nav aria-label="More landing sections" className="numbered-nav numbered-nav-right">
-        <Link href="#buyback">03 Buyback</Link>
-        <Link href="#security">04 Security</Link>
+        <Link href="#fees">05 Fees</Link>
+        <Link href="#faq">07 FAQ</Link>
+        <Link href="/docs">Docs</Link>
       </nav>
+      <XLink className="header-social-link" />
       <Link className="box-link" href="/explore">
         App
       </Link>
@@ -67,6 +69,7 @@ function ApplicationHeader() {
           <option value="mainnet">Mainnet · 4663</option>
         </select>
       </label>
+      <XLink className="header-social-link" />
       <WalletControl />
     </header>
   );
@@ -134,9 +137,35 @@ function NavLink({
 function Brand() {
   return (
     <Link className="wordmark" href="/" aria-label="Topblast home">
-      <img className="wordmark-symbol" src="/topblast-mark.svg" alt="" width="32" height="32" />
+      <img className="wordmark-symbol" src="/topblast-logo-192.png" alt="" width="48" height="48" />
       <strong>Topblast</strong>
       <small>Robinhood</small>
     </Link>
+  );
+}
+
+function XLink({ className }: Readonly<{ className: string }>) {
+  return (
+    <a
+      className={className}
+      href="https://x.com/topblast3"
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Topblast on X"
+      title="Follow @topblast3 on X"
+    >
+      <XIcon />
+    </a>
+  );
+}
+
+export function XIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.657l-5.214-6.817-5.967 6.817H1.68l7.73-8.835L1.254 2.25h6.826l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77Z"
+      />
+    </svg>
   );
 }

@@ -24,7 +24,7 @@ function illustrationFor(step: LifecycleStep) {
       <g>
         <circle cx="80" cy="56" r="30" className="illustration-fill" />
         <circle cx="80" cy="56" r="21" className="illustration-ring" />
-        <path d="M70 46h22l-3 7h-6l-5 16h-8l5-16h-8z" className="illustration-accent" />
+        <image href="/topblast-logo-192.png" x="58" y="34" width="44" height="44" />
       </g>
     );
   }

@@ -202,7 +202,7 @@ code {
   width: 36px;
   height: 36px;
   display: block;
-  border-radius: 50%;
+  object-fit: contain;
 }
 .wordmark strong {
   font-size: 1.05rem;
@@ -282,6 +282,30 @@ code {
 }
 .application-header .wordmark {
   margin-right: 4px;
+}
+.header-social-link {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: #fff;
+  background: rgb(17 17 17 / 72%);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  transition: background-color 200ms var(--ease);
+}
+.header-social-link:hover {
+  background: rgb(255 255 255 / 16%);
+}
+.header-social-link svg,
+.footer-social-link svg {
+  width: 18px;
+  height: 18px;
+  display: block;
 }
 .header-search {
   margin-left: auto;
@@ -2496,8 +2520,27 @@ a.token-card:hover {
   border-radius: var(--radius-xl);
   font-size: 0.95rem;
 }
-.site-footer p {
-  margin: 0;
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+}
+.footer-brand img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.footer-brand span {
+  display: grid;
+  gap: 2px;
+}
+.footer-brand strong {
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+.footer-brand small {
+  color: var(--night-soft);
 }
 .site-footer nav {
   display: flex;
@@ -2515,6 +2558,11 @@ a.token-card:hover {
 }
 .site-footer nav a:hover {
   background: rgb(255 255 255 / 8%);
+}
+.site-footer nav .footer-social-link {
+  width: 42px;
+  padding: 0;
+  justify-content: center;
 }
 
 @keyframes shimmer {
