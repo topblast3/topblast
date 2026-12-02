@@ -1,18 +1,11 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import factoryAbi from "@topblast/contracts/abi/TopBlastLaunchFactory.json" with { type: "json" };
-import tokenAbi from "@topblast/contracts/abi/TopBlastToken.json" with { type: "json" };
-import curveAbi from "@topblast/contracts/abi/TopBlastCurve.json" with { type: "json" };
 import pg from "pg";
-import {
-  createPublicClient,
-  decodeEventLog,
-  http,
-  type Address,
-  type Hex,
-  zeroAddress,
-} from "viem";
+import { createPublicClient, http, type Address } from "viem";
+
+import { indexCurveLog, type RpcLog, type WorkerContext } from "./worker-events.js";
+import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
 
 const chainId = 46_630;
 const deploymentBlock = 156_271_712n;
@@ -29,6 +22,15 @@ const pool = new pg.Pool({
   ssl: { rejectUnauthorized: false },
 });
 const rpc = createPublicClient({ transport: http(rpcUrl) });
+const workerContext: WorkerContext = {
+  chainId,
+  readContract: (contract, abi, functionName) =>
+    rpc.readContract({ address: contract, abi, functionName } as never),
+  getBlockTimestamp: async (blockNumber) => {
+    const block = await rpc.getBlock({ blockNumber });
+    return new Date(Number(block.timestamp) * 1_000);
+  },
+};
 
 console.log("Topblast indexer starting on Robinhood testnet");
 await synchronize();
@@ -64,43 +66,18 @@ async function nextBlock(): Promise<bigint> {
 }
 
 async function indexRange(fromBlock: bigint, toBlock: bigint) {
-  const curves = await knownCurves();
-  const [launchLogs, curveLogs, finalBlock] = await Promise.all([
+  const [launchLogs, finalBlock] = await Promise.all([
     rpc.getLogs({ address: factory, fromBlock, toBlock }),
-    curves.length === 0
-      ? Promise.resolve([])
-      : rpc.getLogs({ address: curves, fromBlock, toBlock }),
     rpc.getBlock({ blockNumber: toBlock }),
   ]);
+  const curveLogs = await fetchCurveLogs(launchLogs, fromBlock, toBlock);
   const client = await pool.connect();
 
   try {
     await client.query("begin");
-    for (const log of launchLogs) await indexLaunch(client, log);
-    for (const log of curveLogs) await indexCurveEvent(client, log);
-    await client.query(
-      `insert into chain_blocks
-         (chain_id, block_number, block_hash, parent_hash, block_timestamp, canonical)
-       values ($1, $2, $3, $4, $5, true)
-       on conflict do nothing`,
-      [
-        chainId,
-        toBlock.toString(),
-        finalBlock.hash,
-        finalBlock.parentHash,
-        blockDate(finalBlock.timestamp),
-      ],
-    );
-    await client.query(
-      `insert into sync_checkpoints
-         (chain_id, deployment_block, finalized_block, finalized_block_hash)
-       values ($1, $2, $3, $4)
-       on conflict (chain_id) do update set
-         finalized_block = excluded.finalized_block,
-         finalized_block_hash = excluded.finalized_block_hash,
-         updated_at = now()`,
-      [chainId, deploymentBlock.toString(), toBlock.toString(), finalBlock.hash],
-    );
+    for (const log of launchLogs) await indexLaunchLog(client, log, workerContext);
+    for (const log of curveLogs) await indexCurveLog(client, log, workerContext);
+    await persistBlockCheckpoint(client, toBlock, finalBlock);
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");
@@ -110,133 +87,38 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
   }
 }
 
-async function indexLaunch(client: pg.PoolClient, log: RpcLog) {
-  if (log.topics.length === 0) return;
-  let decoded;
-  try {
-    decoded = decodeEventLog({
-      abi: factoryAbi,
-      topics: log.topics as [Hex, ...Hex[]],
-      data: log.data,
-      strict: true,
-    });
-  } catch {
-    return;
+async function fetchCurveLogs(launchLogs: readonly RpcLog[], fromBlock: bigint, toBlock: bigint) {
+  const curves = new Set(await knownCurves());
+  for (const log of launchLogs) {
+    const curve = extractLaunchedCurve(log);
+    if (curve) curves.add(curve);
   }
-  if (decoded.eventName !== "TokenLaunched") return;
-  const args = decoded.args as unknown as {
-    token: Address;
-    curve: Address;
-    creator: Address;
-    symbol: string;
-  };
-  const [name, metadataUri, metadataHash, imageHash, feeRecipient, quote, creatorFeeBps, block] =
-    await Promise.all([
-      read(args.token, tokenAbi, "name"),
-      read(args.token, tokenAbi, "metadataURI"),
-      read(args.token, tokenAbi, "metadataHash"),
-      read(args.token, tokenAbi, "imageHash"),
-      read(args.curve, curveAbi, "feeRecipient"),
-      read(args.curve, curveAbi, "quote"),
-      read(args.curve, curveAbi, "creatorFeeBps"),
-      rpc.getBlock({ blockNumber: log.blockNumber }),
-    ]);
-  await client.query(
-    `insert into tokens
-       (chain_id, token_address, curve_address, creator_address, fee_recipient, quote_address,
-        name, symbol, metadata_uri, metadata_hash, image_hash, creator_fee_bps, launch_block,
-        launch_transaction_hash, launched_at, lifecycle_status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'active')
-     on conflict (chain_id, token_address) do nothing`,
-    [
-      chainId,
-      args.token,
-      args.curve,
-      args.creator,
-      feeRecipient,
-      quote === zeroAddress ? null : quote,
-      name,
-      args.symbol,
-      metadataUri,
-      metadataHash,
-      imageHash,
-      Number(creatorFeeBps),
-      log.blockNumber.toString(),
-      log.transactionHash,
-      blockDate(block.timestamp),
-    ],
-  );
-  await recordEvent(client, log, decoded.eventName, decoded.args);
+  if (curves.size === 0) return [];
+  return rpc.getLogs({ address: [...curves], fromBlock, toBlock });
 }
 
-async function indexCurveEvent(client: pg.PoolClient, log: RpcLog) {
-  if (log.topics.length === 0) return;
-  let decoded;
-  try {
-    decoded = decodeEventLog({
-      abi: curveAbi,
-      topics: log.topics as [Hex, ...Hex[]],
-      data: log.data,
-      strict: true,
-    });
-  } catch {
-    return;
-  }
-  if (decoded.eventName !== "CurveTrade") return;
-  const args = decoded.args as unknown as {
-    token: Address;
-    recipient: Address;
-    isBuy: boolean;
-    nativeAmount: bigint;
-    tokenAmount: bigint;
-    nativeRaised: bigint;
-  };
-  const block = await rpc.getBlock({ blockNumber: log.blockNumber });
+async function persistBlockCheckpoint(
+  client: pg.PoolClient,
+  toBlock: bigint,
+  finalBlock: { hash: string; parentHash: string; timestamp: bigint },
+) {
+  const blockTimestamp = new Date(Number(finalBlock.timestamp) * 1_000);
   await client.query(
-    `insert into trades
-       (chain_id, token_address, curve_address, recipient_address, side, native_amount,
-        token_amount, native_raised_after, transaction_hash, log_index, block_number, block_timestamp)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-     on conflict (chain_id, transaction_hash, log_index) do nothing`,
-    [
-      chainId,
-      args.token,
-      log.address,
-      args.recipient,
-      args.isBuy ? "buy" : "sell",
-      args.nativeAmount.toString(),
-      args.tokenAmount.toString(),
-      args.nativeRaised.toString(),
-      log.transactionHash,
-      log.logIndex,
-      log.blockNumber.toString(),
-      blockDate(block.timestamp),
-    ],
+    `insert into chain_blocks
+       (chain_id, block_number, block_hash, parent_hash, block_timestamp, canonical)
+     values ($1, $2, $3, $4, $5, true)
+     on conflict do nothing`,
+    [chainId, toBlock.toString(), finalBlock.hash, finalBlock.parentHash, blockTimestamp],
   );
   await client.query(
-    "update tokens set native_raised = $3, updated_at = now() where chain_id = $1 and token_address = $2",
-    [chainId, args.token, args.nativeRaised.toString()],
-  );
-  await recordEvent(client, log, decoded.eventName, decoded.args);
-}
-
-async function recordEvent(client: pg.PoolClient, log: RpcLog, name: string, payload: unknown) {
-  await client.query(
-    `insert into indexed_events
-       (chain_id, transaction_hash, log_index, block_number, block_hash, contract_address,
-        event_name, payload, canonical)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,true)
-     on conflict (chain_id, transaction_hash, log_index) do nothing`,
-    [
-      chainId,
-      log.transactionHash,
-      log.logIndex,
-      log.blockNumber.toString(),
-      log.blockHash,
-      log.address,
-      name,
-      JSON.stringify(payload, bigintJson),
-    ],
+    `insert into sync_checkpoints
+       (chain_id, deployment_block, finalized_block, finalized_block_hash)
+     values ($1, $2, $3, $4)
+     on conflict (chain_id) do update set
+       finalized_block = excluded.finalized_block,
+       finalized_block_hash = excluded.finalized_block_hash,
+       updated_at = now()`,
+    [chainId, deploymentBlock.toString(), toBlock.toString(), finalBlock.hash],
   );
 }
 
@@ -245,18 +127,6 @@ async function knownCurves(): Promise<Address[]> {
     chainId,
   ]);
   return result.rows.map((row) => address(row.curve_address));
-}
-
-async function read(contract: Address, abi: readonly unknown[], functionName: string) {
-  return rpc.readContract({ address: contract, abi, functionName } as never);
-}
-
-function blockDate(timestamp: bigint): Date {
-  return new Date(Number(timestamp) * 1_000);
-}
-
-function bigintJson(_key: string, value: unknown) {
-  return typeof value === "bigint" ? value.toString() : value;
 }
 
 function min(left: bigint, right: bigint) {
@@ -298,13 +168,3 @@ function runtimeEnvironment(): Record<string, string> {
     ),
   );
 }
-
-type RpcLog = {
-  readonly address: Address;
-  readonly topics: readonly Hex[];
-  readonly data: Hex;
-  readonly blockNumber: bigint;
-  readonly blockHash: Hex;
-  readonly transactionHash: Hex;
-  readonly logIndex: number;
-};

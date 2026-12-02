@@ -99,6 +99,27 @@ export function buildSellTransaction(input: {
   };
 }
 
+const curveAbi = [
+  {
+    type: "function",
+    name: "graduate",
+    stateMutability: "nonpayable",
+    inputs: [],
+    outputs: [],
+  },
+] as const;
+
+export function buildGraduateTransaction(curve: `0x${string}`): EncodedTransaction {
+  return {
+    to: curve,
+    data: encodeFunctionData({
+      abi: curveAbi,
+      functionName: "graduate",
+    }),
+    value: "0x0",
+  };
+}
+
 function deadline(): bigint {
   return BigInt(Math.floor(Date.now() / 1_000) + 20 * 60);
 }

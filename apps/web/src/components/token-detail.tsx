@@ -9,10 +9,12 @@ import {
   presentTokenDetail,
   type TokenDetail as TokenDetailData,
 } from "../token-detail-state";
+import { buildGraduateTransaction } from "../trade-transaction";
 import { CreatorIdentityBadge } from "./creator-identity-badge";
 import { useNetwork } from "./network-provider";
 import { TradePanel } from "./trade-panel";
 import { TokenSecurityBadges } from "./token-security-badges";
+import { useWallet } from "./wallet-provider";
 
 interface TokenApiResponse {
   readonly ok: boolean;
@@ -73,6 +75,13 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
     return () => controller.abort();
   }, [load]);
 
+  const refreshAfterTrade = useCallback(() => {
+    void load();
+    window.setTimeout(() => {
+      void load();
+    }, 4_000);
+  }, [load]);
+
   const view = presentTokenDetail(state);
   if (view.kind === "loading") return <TokenDetailLoading />;
   if (view.kind === "error") return null;
@@ -88,7 +97,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
           <GraduationPanel token={token} progressPercent={progressPercent} />
           <ActivityPanel />
         </div>
-        <TradePanel token={token} />
+        <TradePanel token={token} onTradeConfirmed={refreshAfterTrade} />
       </div>
     </>
   );

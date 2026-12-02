@@ -36,7 +36,10 @@ type TransactionState =
 
 const slippageOptions = [50, 100, 200] as const;
 
-export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
+export function TradePanel({
+  token,
+  onTradeConfirmed,
+}: Readonly<{ token: TokenDetail; onTradeConfirmed?: () => void }>) {
   const { network } = useNetwork();
   const walletConnection = useWallet();
   const wallet = walletConnection.state;
@@ -139,6 +142,7 @@ export function TradePanel({ token }: Readonly<{ token: TokenDetail }>) {
       await walletConnection.waitForTransaction(hash);
       setTransaction({ kind: "confirmed", hash });
       setReviewOpen(false);
+      onTradeConfirmed?.();
     } catch (error) {
       setTransaction({ kind: "error", message: transactionError(error) });
     }
