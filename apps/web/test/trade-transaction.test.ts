@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildApprovalTransaction,
   buildBuyTransaction,
+  buildGraduateTransaction,
   buildSellTransaction,
 } from "../src/trade-transaction";
 
@@ -40,4 +41,13 @@ test("sell flow encodes an exact approval followed by a zero-value router call",
   assert.equal(sell.to, router);
   assert.equal(sell.value, "0x0");
   assert.notEqual(approval.data, sell.data);
+});
+
+test("manual graduation fallback encodes a zero-value call to the curve", () => {
+  const curve = `0x${"4".repeat(40)}` as const;
+  const transaction = buildGraduateTransaction(curve);
+
+  assert.equal(transaction.to, curve);
+  assert.equal(transaction.value, "0x0");
+  assert.equal(transaction.data, "0xd3618cca");
 });

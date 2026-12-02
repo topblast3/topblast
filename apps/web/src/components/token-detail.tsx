@@ -94,7 +94,11 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
         <div className="token-data-column">
           <TokenMetrics token={token} />
           <EmptyChart />
-          <GraduationPanel token={token} progressPercent={progressPercent} />
+          <GraduationPanel
+            token={token}
+            progressPercent={progressPercent}
+            onGraduated={refreshAfterTrade}
+          />
           <ActivityPanel />
         </div>
         <TradePanel token={token} onTradeConfirmed={refreshAfterTrade} />
@@ -172,7 +176,8 @@ function EmptyChart() {
 function GraduationPanel({
   token,
   progressPercent,
-}: Readonly<{ token: TokenDetailData; progressPercent: number }>) {
+  onGraduated,
+}: Readonly<{ token: TokenDetailData; progressPercent: number; onGraduated: () => void }>) {
   return (
     <section className="data-panel graduation-panel" aria-labelledby="graduation-title">
       <div className="panel-heading">
@@ -196,13 +201,25 @@ function GraduationPanel({
         <span>{formatNativeWei(token.nativeRaised)} ETH raised</span>
         <span>{formatNativeWei(token.graduationThreshold)} ETH target</span>
       </div>
-      <GraduationNotice token={token} />
+      <GraduationNotice token={token} onGraduated={onGraduated} />
     </section>
   );
 }
 
-function GraduationNotice({ token }: Readonly<{ token: TokenDetailData }>) {
+type FallbackTxState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "submitting" }
+  | { readonly kind: "confirmed" }
+  | { readonly kind: "error"; readonly message: string };
+
+function GraduationNotice({
+  token,
+  onGraduated,
+}: Readonly<{ token: TokenDetailData; onGraduated: () => void }>) {
+  const { network } = useNetwork();
+  const wallet = useWallet();
   const [now, setNow] = useState(() => new Date());
+  const [txState, setTxState] = useState<FallbackTxState>({ kind: "idle" });
 
   useEffect(() => {
     if (token.lifecycle !== "graduating") return;
@@ -231,16 +248,56 @@ function GraduationNotice({ token }: Readonly<{ token: TokenDetailData }>) {
       </div>
     );
   }
+
+  const walletReady =
+    wallet.state.status === "connected" && wallet.state.snapshot.chainId === network.chainId;
+  const deploymentReady = network.factoryAddress !== null;
+
+  async function finalizeGraduation() {
+    if (!deploymentReady || !walletReady || wallet.state.status !== "connected") return;
+    setTxState({ kind: "submitting" });
+    try {
+      const tx = buildGraduateTransaction(token.curve);
+      const hash = await wallet.sendTransaction({ from: wallet.state.snapshot.account, ...tx });
+      await wallet.waitForTransaction(hash);
+      setTxState({ kind: "confirmed" });
+      onGraduated();
+    } catch (error) {
+      const message =
+        typeof error === "object" &&
+        error !== null &&
+        "message" in error &&
+        typeof error.message === "string" &&
+        error.message.trim()
+          ? error.message
+          : "Manual graduation failed.";
+      setTxState({ kind: "error", message });
+    }
+  }
+
   return (
     <div className="graduation-notice graduation-delayed" role="status">
       <strong>Graduation is taking longer than expected</strong>
-      <p>
-        Anyone can finalize the permissionless migration. Submission remains disabled until the
-        reviewed deployment is published.
-      </p>
-      <button className="button button-secondary" type="button" disabled>
-        Manual fallback pending deployment
+      <p>Anyone can finalize the permissionless migration directly on the bonding curve.</p>
+      <button
+        className="button button-secondary"
+        type="button"
+        disabled={!deploymentReady || !walletReady || txState.kind === "submitting"}
+        onClick={() => void finalizeGraduation()}
+      >
+        {txState.kind === "submitting"
+          ? "Finalizing graduation…"
+          : !deploymentReady
+            ? "Mainnet graduation unavailable"
+            : !walletReady
+              ? `Connect wallet on ${network.shortName}`
+              : "Finalize graduation"}
       </button>
+      {txState.kind === "error" ? (
+        <p className="field-error" role="alert">
+          {txState.message}
+        </p>
+      ) : null}
     </div>
   );
 }
