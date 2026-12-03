@@ -42,11 +42,12 @@ const services = createRobinhoodBackendServices({
   },
 });
 const handle = createBackendHandler(services);
+const xOAuthEnabled = process.env.X_OAUTH_ENABLED !== "false";
 const handleLaunchCapability = createLaunchCapabilityHandler({
   pinataJwt: optionalEnvironment("PINATA_JWT"),
-  xClientId: optionalEnvironment("X_CLIENT_ID"),
-  xClientSecret: optionalEnvironment("X_CLIENT_SECRET"),
-  xRedirectUri: optionalEnvironment("X_REDIRECT_URI"),
+  xClientId: xOAuthEnabled ? optionalEnvironment("X_CLIENT_ID") : null,
+  xClientSecret: xOAuthEnabled ? optionalEnvironment("X_CLIENT_SECRET") : null,
+  xRedirectUri: xOAuthEnabled ? optionalEnvironment("X_REDIRECT_URI") : null,
   webBaseUrl: requiredEnvironment("TOPBLAST_WEB_URL"),
 });
 

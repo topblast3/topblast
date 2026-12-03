@@ -46,3 +46,22 @@ export function parseNetworkStage(value: unknown): WebNetworkStage | null {
 export function initialNetworkStage(value: string | undefined): WebNetworkStage {
   return value === "mainnet" ? "mainnet" : "testnet";
 }
+
+export function officialXProfile(value = process.env.NEXT_PUBLIC_TOPBLAST_X_URL): {
+  readonly url: string;
+  readonly handle: string;
+} {
+  const trimmed = value?.trim();
+  if (!trimmed) return { url: "https://x.com/topblast3", handle: "topblast3" };
+  if (trimmed.startsWith("https://")) {
+    try {
+      const parsed = new URL(trimmed);
+      const handle = parsed.pathname.split("/").filter(Boolean)[0] ?? "topblast3";
+      return { url: parsed.toString(), handle };
+    } catch {
+      return { url: "https://x.com/topblast3", handle: "topblast3" };
+    }
+  }
+  const handle = trimmed.replace(/^@/u, "");
+  return { url: `https://x.com/${handle}`, handle };
+}

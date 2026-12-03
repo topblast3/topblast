@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { NetworkProvider } from "../components/network-provider";
 import { SiteHeader, XIcon } from "../components/site-header";
 import { WalletProvider } from "../components/wallet-provider";
-import { initialNetworkStage } from "../network-state";
+import { initialNetworkStage, officialXProfile } from "../network-state";
+import { walletConnectProjectId } from "../wallet-state";
 import "./styles.css";
 import "./experience.css";
 import "./docs.css";
@@ -35,12 +36,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const initialStage = initialNetworkStage(process.env.NEXT_PUBLIC_TOPBLAST_STAGE);
+  // Only a yes/no flag reaches the browser; the project ID itself stays on the server.
+  const walletConnectEnabled =
+    walletConnectProjectId(process.env.WALLETCONNECT_PROJECT_ID) !== null;
 
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
         <NetworkProvider initialStage={initialStage}>
-          <WalletProvider>
+          <WalletProvider walletConnectEnabled={walletConnectEnabled}>
             <a className="skip-link" href="#main">
               Skip to content
             </a>
@@ -60,11 +64,11 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
                 <Link href="/status">Status</Link>
                 <a
                   className="footer-social-link"
-                  href="https://x.com/topblast3"
+                  href={officialXProfile().url}
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Topblast on X"
-                  title="Follow @topblast3 on X"
+                  title={`Follow @${officialXProfile().handle} on X`}
                 >
                   <XIcon />
                 </a>

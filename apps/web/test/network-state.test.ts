@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   initialNetworkStage,
   networkStorageKey,
+  officialXProfile,
   parseNetworkStage,
   webNetworks,
 } from "../src/network-state";
@@ -25,4 +26,19 @@ test("network definitions use an isolated Topblast storage key", () => {
   assert.equal(networkStorageKey, "topblast.network-stage.v1");
   assert.equal(webNetworks.testnet.chainId, 46_630);
   assert.equal(webNetworks.mainnet.chainId, 4_663);
+});
+
+test("official X profile normalizes configured handles and URLs", () => {
+  assert.deepEqual(officialXProfile(undefined), {
+    url: "https://x.com/topblast3",
+    handle: "topblast3",
+  });
+  assert.deepEqual(officialXProfile("@topblast_io"), {
+    url: "https://x.com/topblast_io",
+    handle: "topblast_io",
+  });
+  assert.deepEqual(officialXProfile("https://x.com/topblast_app"), {
+    url: "https://x.com/topblast_app",
+    handle: "topblast_app",
+  });
 });

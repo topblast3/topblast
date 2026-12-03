@@ -274,6 +274,76 @@ code {
 .wallet-unavailable:disabled {
   color: rgb(255 255 255 / 60%);
 }
+.wallet-connected {
+  color: #fff;
+  background: rgb(17 17 17 / 72%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.wallet-connected:not(:disabled):hover {
+  background: rgb(17 17 17 / 88%);
+}
+.wallet-connected::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: #3ddc84;
+  transform: none;
+}
+.wallet-menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.wallet-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 240px;
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+  color: #fff;
+  background: rgb(17 17 17 / 92%);
+  border-radius: var(--radius-md);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 14%),
+    0 18px 40px rgb(0 0 0 / 28%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.wallet-menu-label {
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: rgb(255 255 255 / 50%);
+  font-size: 0.75rem;
+  letter-spacing: -0.01em;
+}
+.wallet-menu-item {
+  padding: 12px;
+  display: grid;
+  gap: 2px;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-size: 0.9rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 200ms var(--ease);
+}
+.wallet-menu-item:hover,
+.wallet-menu-item:focus-visible {
+  background: rgb(255 255 255 / 10%);
+}
+.wallet-menu-item small {
+  color: rgb(255 255 255 / 55%);
+  font-size: 0.75rem;
+}
 .wallet-warning {
   background: var(--warning);
 }
@@ -1364,6 +1434,127 @@ a.token-card:hover {
 }
 .form-field .field-error {
   color: var(--danger);
+}
+.logo-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.logo-field-head > span {
+  font-size: 0.85rem;
+}
+.logo-source {
+  padding: 3px;
+  display: inline-flex;
+  gap: 2px;
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+.logo-source button {
+  min-height: 30px;
+  padding: 0 14px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease),
+    color 200ms var(--ease);
+}
+.logo-source button[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--surface);
+}
+.logo-drop {
+  min-height: 96px;
+  padding: 18px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease),
+    box-shadow 200ms var(--ease);
+}
+.logo-drop:hover,
+.logo-drop-active {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.logo-drop strong {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+.logo-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logo-link input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.logo-link .button,
+.logo-preview .button,
+.logo-locked .button {
+  min-height: 38px;
+  padding: 0 16px;
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+}
+.logo-preview {
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+.logo-preview img {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.logo-preview div {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+}
+.logo-preview strong {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logo-locked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.logo-locked p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+@media (max-width: 520px) {
+  .logo-field-head,
+  .logo-locked {
+    flex-wrap: wrap;
+  }
 }
 .x-connection {
   margin-top: 10px;
@@ -2717,6 +2908,12 @@ a.token-card:hover {
   .wallet-control {
     margin-left: auto;
     padding-inline: 16px;
+  }
+  .wallet-menu-anchor {
+    margin-left: auto;
+  }
+  .wallet-menu-anchor .wallet-control {
+    margin-left: 0;
   }
   .landing-hero {
     min-height: 0;

@@ -7,22 +7,35 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
-import { parseHexChainId, parseWalletAccount, type WalletSnapshot } from "../wallet-state";
+import { webNetworks } from "../network-state";
+import {
+  parseHexChainId,
+  parseWalletAccount,
+  parseWalletConnector,
+  type WalletConnectorId,
+  type WalletSnapshot,
+} from "../wallet-state";
 import { useNetwork } from "./network-provider";
+
+type ProviderEvent = "accountsChanged" | "chainChanged" | "disconnect";
 
 interface EthereumProvider {
   request(args: {
     readonly method: string;
     readonly params?: readonly unknown[];
   }): Promise<unknown>;
-  on?(event: "accountsChanged" | "chainChanged", listener: (value: unknown) => void): void;
-  removeListener?(
-    event: "accountsChanged" | "chainChanged",
-    listener: (value: unknown) => void,
-  ): void;
+  on?(event: ProviderEvent, listener: (value: unknown) => void): unknown;
+  removeListener?(event: ProviderEvent, listener: (value: unknown) => void): unknown;
+}
+
+interface WalletConnectProvider extends EthereumProvider {
+  readonly session?: unknown;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
 }
 
 type WalletState =
@@ -35,7 +48,12 @@ type WalletState =
 
 interface WalletContextValue {
   readonly state: WalletState;
-  readonly connect: () => Promise<void>;
+  /** Connectors usable in this browser: an injected EVM wallet and/or WalletConnect. */
+  readonly availableConnectors: readonly WalletConnectorId[];
+  /** The connector behind the current wallet session, when there is one. */
+  readonly connector: WalletConnectorId | null;
+  readonly connect: (connector?: WalletConnectorId) => Promise<void>;
+  readonly disconnect: () => Promise<void>;
   readonly switchNetwork: () => Promise<void>;
   readonly sendTransaction: (transaction: WalletTransaction) => Promise<`0x${string}`>;
   readonly waitForTransaction: (hash: `0x${string}`) => Promise<void>;
@@ -48,11 +66,21 @@ interface WalletTransaction {
   readonly value: `0x${string}`;
 }
 
+const connectorStorageKey = "topblast.wallet-connector.v1";
+const walletConnectConfigPath = "/api/wallet/walletconnect";
+
 const WalletContext = createContext<WalletContextValue | null>(null);
 
-export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) {
+export function WalletProvider({
+  walletConnectEnabled,
+  children,
+}: Readonly<{ walletConnectEnabled: boolean; children: ReactNode }>) {
   const { network } = useNetwork();
   const [state, setState] = useState<WalletState>({ status: "loading" });
+  const [availableConnectors, setAvailableConnectors] = useState<readonly WalletConnectorId[]>([]);
+  const [connector, setConnector] = useState<WalletConnectorId | null>(null);
+  const providerRef = useRef<EthereumProvider | null>(null);
+  const detachRef = useRef<(() => void) | null>(null);
 
   const readSnapshot = useCallback(async (provider: EthereumProvider) => {
     const [accountsValue, chainValue] = await Promise.all([
@@ -68,43 +96,142 @@ export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) 
     );
   }, []);
 
+  const release = useCallback(() => {
+    detachRef.current?.();
+    detachRef.current = null;
+    providerRef.current = null;
+    setConnector(null);
+    storeConnector(null);
+  }, []);
+
+  const attach = useCallback(
+    (provider: EthereumProvider, id: WalletConnectorId) => {
+      detachRef.current?.();
+      providerRef.current = provider;
+      setConnector(id);
+
+      const refresh = () =>
+        void readSnapshot(provider).catch(() => setState({ status: "disconnected" }));
+      const ended = () => {
+        release();
+        setState({ status: "disconnected" });
+      };
+      provider.on?.("accountsChanged", refresh);
+      provider.on?.("chainChanged", refresh);
+      // Only WalletConnect uses "disconnect" for a session that the wallet ended.
+      if (id === "walletconnect") provider.on?.("disconnect", ended);
+      detachRef.current = () => {
+        provider.removeListener?.("accountsChanged", refresh);
+        provider.removeListener?.("chainChanged", refresh);
+        if (id === "walletconnect") provider.removeListener?.("disconnect", ended);
+      };
+    },
+    [readSnapshot, release],
+  );
+
   useEffect(() => {
-    const provider = injectedProvider();
-    if (provider === null) {
+    let cancelled = false;
+    const injected = injectedProvider();
+    const connectors: WalletConnectorId[] = [];
+    if (injected !== null) connectors.push("injected");
+    if (walletConnectEnabled) connectors.push("walletconnect");
+    setAvailableConnectors(connectors);
+
+    if (connectors.length === 0) {
       setState({ status: "unsupported" });
       return;
     }
 
-    void readSnapshot(provider).catch(() => setState({ status: "disconnected" }));
-    const refresh = () => void readSnapshot(provider);
-    provider.on?.("accountsChanged", refresh);
-    provider.on?.("chainChanged", refresh);
-    return () => {
-      provider.removeListener?.("accountsChanged", refresh);
-      provider.removeListener?.("chainChanged", refresh);
+    const restore = async () => {
+      if (storedConnector() === "walletconnect" && walletConnectEnabled) {
+        const provider = await loadWalletConnect();
+        if (cancelled) return;
+        if (provider.session) {
+          attach(provider, "walletconnect");
+          await readSnapshot(provider);
+          return;
+        }
+        storeConnector(null);
+      }
+      if (injected !== null) {
+        attach(injected, "injected");
+        await readSnapshot(injected);
+        return;
+      }
+      setState({ status: "disconnected" });
     };
-  }, [readSnapshot]);
 
-  const connect = useCallback(async () => {
-    const provider = injectedProvider();
-    if (provider === null) {
-      setState({ status: "unsupported" });
-      return;
+    void restore().catch(() => {
+      if (!cancelled) setState({ status: "disconnected" });
+    });
+    return () => {
+      cancelled = true;
+      detachRef.current?.();
+      detachRef.current = null;
+    };
+  }, [attach, readSnapshot, walletConnectEnabled]);
+
+  const connect = useCallback(
+    async (requested?: WalletConnectorId) => {
+      const id = requested ?? availableConnectors[0];
+      if (id === undefined) {
+        setState({ status: "unsupported" });
+        return;
+      }
+      setState({ status: "connecting" });
+      try {
+        if (id === "walletconnect") {
+          if (!walletConnectEnabled) throw new Error("WalletConnect is not configured.");
+          const provider = await loadWalletConnect();
+          if (!provider.session) await provider.connect();
+          attach(provider, "walletconnect");
+          storeConnector("walletconnect");
+          await readSnapshot(provider);
+          return;
+        }
+
+        const provider = injectedProvider();
+        if (provider === null) {
+          setState({ status: "unsupported" });
+          return;
+        }
+        await provider.request({ method: "eth_requestAccounts" });
+        attach(provider, "injected");
+        storeConnector("injected");
+        await readSnapshot(provider);
+      } catch (error) {
+        setState({
+          status: "error",
+          message: walletError(error, "Wallet connection was cancelled."),
+        });
+      }
+    },
+    [attach, availableConnectors, readSnapshot, walletConnectEnabled],
+  );
+
+  const disconnect = useCallback(async () => {
+    const provider = providerRef.current;
+    if (provider !== null) {
+      try {
+        if (connector === "walletconnect") {
+          await (provider as WalletConnectProvider).disconnect();
+        } else {
+          // Supported by MetaMask and others; wallets without it simply keep their permission.
+          await provider.request({
+            method: "wallet_revokePermissions",
+            params: [{ eth_accounts: {} }],
+          });
+        }
+      } catch {
+        // The local session is cleared below either way.
+      }
     }
-    setState({ status: "connecting" });
-    try {
-      await provider.request({ method: "eth_requestAccounts" });
-      await readSnapshot(provider);
-    } catch (error) {
-      setState({
-        status: "error",
-        message: walletError(error, "Wallet connection was cancelled."),
-      });
-    }
-  }, [readSnapshot]);
+    release();
+    setState({ status: "disconnected" });
+  }, [connector, release]);
 
   const switchNetwork = useCallback(async () => {
-    const provider = injectedProvider();
+    const provider = providerRef.current ?? injectedProvider();
     if (provider === null) return;
     try {
       await provider.request({
@@ -141,8 +268,8 @@ export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) 
   }, [network, readSnapshot]);
 
   const sendTransaction = useCallback(async (transaction: WalletTransaction) => {
-    const provider = injectedProvider();
-    if (provider === null) throw new Error("EVM wallet not found.");
+    const provider = providerRef.current;
+    if (provider === null) throw new Error("Connect a wallet first.");
 
     const result = await provider.request({
       method: "eth_sendTransaction",
@@ -155,8 +282,8 @@ export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) 
   }, []);
 
   const waitForTransaction = useCallback(async (hash: `0x${string}`) => {
-    const provider = injectedProvider();
-    if (provider === null) throw new Error("EVM wallet not found.");
+    const provider = providerRef.current;
+    if (provider === null) throw new Error("Connect a wallet first.");
 
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const receipt = await provider.request({
@@ -173,10 +300,82 @@ export function WalletProvider({ children }: Readonly<{ children: ReactNode }>) 
   }, []);
 
   const value = useMemo(
-    () => ({ state, connect, switchNetwork, sendTransaction, waitForTransaction }),
-    [connect, sendTransaction, state, switchNetwork, waitForTransaction],
+    () => ({
+      state,
+      availableConnectors,
+      connector,
+      connect,
+      disconnect,
+      switchNetwork,
+      sendTransaction,
+      waitForTransaction,
+    }),
+    [
+      availableConnectors,
+      connect,
+      connector,
+      disconnect,
+      sendTransaction,
+      state,
+      switchNetwork,
+      waitForTransaction,
+    ],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+}
+
+let walletConnectProvider: Promise<WalletConnectProvider> | null = null;
+
+/**
+ * Loads the WalletConnect SDK only when it is needed and keeps one provider per page.
+ * The project ID is fetched from the server at that moment, so it is not in the page
+ * source or the JavaScript bundle.
+ */
+function loadWalletConnect(): Promise<WalletConnectProvider> {
+  walletConnectProvider ??= Promise.all([
+    import("@walletconnect/ethereum-provider"),
+    fetchWalletConnectProjectId(),
+  ])
+    .then(async ([{ EthereumProvider }, id]) => {
+      const origin = window.location.origin;
+      const { testnet, mainnet } = webNetworks;
+      const provider = await EthereumProvider.init({
+        projectId: id,
+        optionalChains: [testnet.chainId, mainnet.chainId],
+        rpcMap: {
+          [String(testnet.chainId)]: testnet.rpcUrl,
+          [String(mainnet.chainId)]: mainnet.rpcUrl,
+        },
+        showQrModal: true,
+        metadata: {
+          name: "Topblast",
+          description: "Fixed-supply token launchpad for Robinhood Chain.",
+          url: origin,
+          icons: [`${origin}/topblast-logo-192.png`],
+        },
+      });
+      return provider as unknown as WalletConnectProvider;
+    })
+    .catch((error: unknown) => {
+      walletConnectProvider = null;
+      throw error;
+    });
+  return walletConnectProvider;
+}
+
+async function fetchWalletConnectProjectId(): Promise<string> {
+  const response = await fetch(walletConnectConfigPath, {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  if (!response.ok) throw new Error("WalletConnect is not available right now.");
+  const body: unknown = await response.json();
+  const id =
+    typeof body === "object" && body !== null && "projectId" in body ? body.projectId : null;
+  if (typeof id !== "string" || id.trim() === "") {
+    throw new Error("WalletConnect is not available right now.");
+  }
+  return id;
 }
 
 function isTransactionReceipt(value: unknown): value is { readonly status: string } {
@@ -195,6 +394,23 @@ export function useWallet(): WalletContextValue {
 
 function injectedProvider(): EthereumProvider | null {
   return (window as Window & { readonly ethereum?: EthereumProvider }).ethereum ?? null;
+}
+
+function storedConnector(): WalletConnectorId | null {
+  try {
+    return parseWalletConnector(window.localStorage.getItem(connectorStorageKey));
+  } catch {
+    return null;
+  }
+}
+
+function storeConnector(id: WalletConnectorId | null): void {
+  try {
+    if (id === null) window.localStorage.removeItem(connectorStorageKey);
+    else window.localStorage.setItem(connectorStorageKey, id);
+  } catch {
+    // Storage can be blocked; the session simply is not restored on reload.
+  }
 }
 
 function chainIdHex(chainId: number): `0x${string}` {

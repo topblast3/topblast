@@ -37,6 +37,7 @@ export default defineRailway(() => {
       TOPBLAST_RPC_URL: preserve(),
       TOPBLAST_WEB_URL: preserve(),
       PINATA_JWT: preserve(),
+      X_OAUTH_ENABLED: preserve(),
       X_CLIENT_ID: preserve(),
       X_CLIENT_SECRET: preserve(),
       X_REDIRECT_URI: preserve(),
@@ -104,6 +105,8 @@ export default defineRailway(() => {
       NEXT_TELEMETRY_DISABLED: "1",
       NEXT_PUBLIC_TOPBLAST_STAGE: "testnet",
       NEXT_PUBLIC_TOPBLAST_API_URL: preserve(),
+      NEXT_PUBLIC_TOPBLAST_X_URL: preserve(),
+      WALLETCONNECT_PROJECT_ID: preserve(),
     },
   });
 

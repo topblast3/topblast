@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../launch-form-state";
 import { buildLaunchTransaction } from "../launch-transaction";
 import { useNetwork } from "./network-provider";
+import { TokenLogoField } from "./token-logo-field";
 import { useWallet } from "./wallet-provider";
 
 const initialDraft: LaunchDraft = {
@@ -73,7 +74,6 @@ export function LaunchForm() {
 
   function updateImage(file: File | null) {
     setDraft((current) => ({ ...current, image: file }));
-    markTouched("image");
     setSubmission({ kind: "idle" });
   }
 
@@ -206,20 +206,15 @@ export function LaunchForm() {
       <fieldset>
         <legend>Media and links</legend>
         <p className="field-intro">Permanent public metadata attached to this launch.</p>
-        <FormField
-          label="Token logo"
+        <TokenLogoField
+          image={draft.image}
           error={errors.image}
-          hint="Required · PNG, JPEG, WebP, or GIF · max 2 MB"
-        >
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            onChange={(event) => updateImage(event.target.files?.[0] ?? null)}
-            onBlur={() => markTouched("image")}
-            aria-invalid={Boolean(errors.image)}
-            required
-          />
-        </FormField>
+          walletConnected={wallet.state.status === "connected"}
+          walletBusy={wallet.state.status === "loading" || wallet.state.status === "connecting"}
+          onConnectWallet={() => void wallet.connect()}
+          onChange={updateImage}
+          onTouched={() => markTouched("image")}
+        />
         <FormField label="Website" error={errors.website} hint="Required · HTTPS">
           <input
             type="url"
@@ -467,8 +462,10 @@ function SubmissionMessage({
   if (submission.kind === "indexed") {
     return (
       <p className="form-status" role="status">
-        Token launched and indexed. <a href={`/token/${submission.token}`}>Open token</a>{" · "}
-        <a href="/explore">View in Explore</a>{" · "}
+        Token launched and indexed. <a href={`/token/${submission.token}`}>Open token</a>
+        {" · "}
+        <a href="/explore">View in Explore</a>
+        {" · "}
         <a href={`${explorerUrl}/tx/${submission.hash}`} target="_blank" rel="noreferrer">
           View transaction
         </a>
@@ -479,7 +476,8 @@ function SubmissionMessage({
     return (
       <p className="form-status" role="status">
         Launch confirmed. Indexing is taking longer than expected.{" "}
-        <a href="/explore">Check Explore</a>{" · "}
+        <a href="/explore">Check Explore</a>
+        {" · "}
         <a href={`${explorerUrl}/tx/${submission.hash}`} target="_blank" rel="noreferrer">
           View transaction
         </a>

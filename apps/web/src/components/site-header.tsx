@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
+import { officialXProfile } from "../network-state";
 import { useWallet } from "./wallet-provider";
 
 export function SiteHeader() {
@@ -77,20 +79,75 @@ function ApplicationHeader() {
 
 function WalletControl() {
   const { network } = useNetwork();
-  const { state, connect, switchNetwork } = useWallet();
+  const { state, availableConnectors, connector, connect, disconnect, switchNetwork } = useWallet();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!anchorRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (state.status === "connecting") setMenuOpen(false);
+  }, [state.status]);
 
   if (state.status === "connected") {
     const wrongNetwork = state.snapshot.chainId !== network.chainId;
+    if (wrongNetwork) {
+      return (
+        <button
+          className="wallet-control wallet-warning"
+          type="button"
+          onClick={() => void switchNetwork()}
+          title={`Switch wallet to ${network.name}`}
+        >
+          Switch wallet network
+        </button>
+      );
+    }
     return (
-      <button
-        className={`wallet-control${wrongNetwork ? " wallet-warning" : " wallet-connected"}`}
-        type="button"
-        disabled={!wrongNetwork}
-        onClick={wrongNetwork ? () => void switchNetwork() : undefined}
-        title={wrongNetwork ? `Switch wallet to ${network.name}` : state.snapshot.account}
-      >
-        {wrongNetwork ? "Switch wallet network" : shortAccount(state.snapshot.account)}
-      </button>
+      <div className="wallet-menu-anchor" ref={anchorRef}>
+        <button
+          className="wallet-control wallet-connected"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+          title={state.snapshot.account}
+        >
+          {shortAccount(state.snapshot.account)}
+        </button>
+        {menuOpen ? (
+          <div className="wallet-menu" role="menu">
+            <p className="wallet-menu-label">
+              {connector === "walletconnect" ? "Connected with WalletConnect" : "Browser wallet"}
+            </p>
+            <button
+              className="wallet-menu-item"
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                void disconnect();
+              }}
+            >
+              Disconnect
+            </button>
+          </div>
+        ) : null}
+      </div>
     );
   }
 
@@ -108,16 +165,46 @@ function WalletControl() {
   }
 
   const pending = state.status === "loading" || state.status === "connecting";
+  const chooseConnector = availableConnectors.length > 1;
   return (
-    <button
-      className={`wallet-control${state.status === "error" ? " wallet-error" : ""}`}
-      type="button"
-      disabled={pending}
-      onClick={() => void connect()}
-      title={state.status === "error" ? state.message : undefined}
-    >
-      {pending ? "Checking wallet…" : state.status === "error" ? "Retry wallet" : "Connect wallet"}
-    </button>
+    <div className="wallet-menu-anchor" ref={anchorRef}>
+      <button
+        className={`wallet-control${state.status === "error" ? " wallet-error" : ""}`}
+        type="button"
+        disabled={pending}
+        aria-haspopup={chooseConnector ? "menu" : undefined}
+        aria-expanded={chooseConnector ? menuOpen : undefined}
+        onClick={() => (chooseConnector ? setMenuOpen((open) => !open) : void connect())}
+        title={state.status === "error" ? state.message : undefined}
+      >
+        {pending
+          ? "Checking wallet…"
+          : state.status === "error"
+            ? "Retry wallet"
+            : "Connect wallet"}
+      </button>
+      {menuOpen && chooseConnector ? (
+        <div className="wallet-menu" role="menu">
+          <p className="wallet-menu-label">Choose a wallet</p>
+          {availableConnectors.map((id) => (
+            <button
+              key={id}
+              className="wallet-menu-item"
+              type="button"
+              role="menuitem"
+              onClick={() => void connect(id)}
+            >
+              {id === "walletconnect" ? "WalletConnect" : "Browser wallet"}
+              <small>
+                {id === "walletconnect"
+                  ? "Scan with a mobile wallet"
+                  : "MetaMask, Rabby and others"}
+              </small>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -145,14 +232,15 @@ function Brand() {
 }
 
 function XLink({ className }: Readonly<{ className: string }>) {
+  const x = officialXProfile();
   return (
     <a
       className={className}
-      href="https://x.com/topblast3"
+      href={x.url}
       target="_blank"
       rel="noreferrer"
       aria-label="Topblast on X"
-      title="Follow @topblast3 on X"
+      title={`Follow @${x.handle} on X`}
     >
       <XIcon />
     </a>
