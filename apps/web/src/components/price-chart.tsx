@@ -7,11 +7,18 @@ import {
   candlesFrom,
   type ChartTrade,
   formatChartEth,
+  formatChartUsd,
+  formatTinyNumber,
   type LinePoint,
   marketCapPoints,
 } from "../token-chart-state";
+import { useEthUsd } from "./use-eth-usd";
 
 type ChartKind = "line" | "candle";
+type ChartMetric = "mcap" | "price";
+
+/** Fixed supply in whole tokens: market cap divided by this is the price per token. */
+const supplyTokens = 1_000_000_000;
 
 const intervals = [
   { label: "1m", seconds: 60 },
@@ -21,8 +28,9 @@ const intervals = [
 ] as const;
 
 /**
- * Market cap chart built from confirmed trades, drawn with TradingView Lightweight
- * Charts, as a line or as candles. `currentMarketCap` (ETH) extends the line to now.
+ * Market cap or price chart built from confirmed trades, drawn with TradingView
+ * Lightweight Charts, as a line or as candles. Values are shown in USD when the ETH
+ * price is known, otherwise in ETH. `currentMarketCap` (ETH) extends the line to now.
  */
 export function PriceChart({
   trades,
@@ -34,10 +42,12 @@ export function PriceChart({
   currentMarketCap: number | null;
 }>) {
   const [kind, setKind] = useState<ChartKind>("line");
+  const [metric, setMetric] = useState<ChartMetric>("mcap");
+  const ethUsd = useEthUsd();
   const [interval, setCandleSeconds] = useState<number>(300);
   const container = useRef<HTMLDivElement>(null);
 
-  const points = useMemo(() => {
+  const marketCaps = useMemo(() => {
     const fromTrades = marketCapPoints(trades);
     if (currentMarketCap === null || !(currentMarketCap > 0)) return fromTrades;
     const now = Math.floor(Date.now() / 1_000);
@@ -46,6 +56,19 @@ export function PriceChart({
       ? fromTrades
       : [...fromTrades, { time: now, value: currentMarketCap } satisfies LinePoint];
   }, [trades, currentMarketCap]);
+
+  // Market cap points are in ETH; convert to the selected metric and currency.
+  const points = useMemo(() => {
+    const factor = (ethUsd ?? 1) / (metric === "price" ? supplyTokens : 1);
+    return marketCaps.map((point) => ({ time: point.time, value: point.value * factor }));
+  }, [marketCaps, ethUsd, metric]);
+
+  const formatter = useMemo(() => {
+    if (ethUsd !== null) {
+      return metric === "price" ? (value: number) => `$${formatTinyNumber(value)}` : formatChartUsd;
+    }
+    return metric === "price" ? formatTinyNumber : formatChartEth;
+  }, [ethUsd, metric]);
 
   const hasTrades = trades.length > 0;
 
@@ -56,7 +79,7 @@ export function PriceChart({
     let disposed = false;
 
     void import("lightweight-charts").then(
-      ({ createChart, LineSeries, CandlestickSeries, ColorType }) => {
+      ({ createChart, AreaSeries, CandlestickSeries, ColorType, LastPriceAnimationMode }) => {
         if (disposed) return;
         const styles = getComputedStyle(element);
         const color = (name: string, fallback: string) =>
@@ -84,21 +107,27 @@ export function PriceChart({
           rightPriceScale: { borderVisible: false },
           timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
           crosshair: { vertLine: { color: soft }, horzLine: { color: soft } },
-          localization: { priceFormatter: formatChartEth },
+          localization: { priceFormatter: formatter },
         });
-        const priceFormat = {
-          type: "custom",
-          formatter: formatChartEth,
-          minMove: 1e-9,
-        } as const;
+        // Tick precision follows the data, so tiny per-token prices still get a scale.
+        const smallest = Math.min(...points.map((point) => point.value).filter((v) => v > 0));
+        const minMove = Number.isFinite(smallest)
+          ? 10 ** (Math.floor(Math.log10(smallest)) - 3)
+          : 1e-9;
+        const priceFormat = { type: "custom", formatter, minMove } as const;
 
         if (kind === "line") {
-          const series = chart.addSeries(LineSeries, {
-            color: accent,
+          // Area under the line fades from the accent to transparent, and the latest
+          // point keeps pulsing so the current value stands out.
+          const series = chart.addSeries(AreaSeries, {
+            lineColor: accent,
+            topColor: withAlpha(accent, 0.32),
+            bottomColor: withAlpha(accent, 0),
             lineWidth: 2,
             priceFormat,
             lastValueVisible: true,
             priceLineVisible: false,
+            lastPriceAnimation: LastPriceAnimationMode.Continuous,
             crosshairMarkerBackgroundColor: accent,
             crosshairMarkerBorderColor: "#ffffff",
           });
@@ -130,14 +159,17 @@ export function PriceChart({
       disposed = true;
       chart?.remove();
     };
-  }, [hasTrades, interval, kind, points]);
+  }, [formatter, hasTrades, interval, kind, points]);
 
   return (
     <section className="data-panel chart-panel" aria-labelledby="chart-title">
       <div className="panel-heading chart-heading">
         <div>
-          <h2 id="chart-title">Market cap</h2>
-          <p>In ETH, built from confirmed curve and pool trades.</p>
+          <h2 id="chart-title">{metric === "price" ? "Price" : "Market cap"}</h2>
+          <p>
+            {metric === "price" ? "Per token" : "Fully diluted, 1B supply"}, in{" "}
+            {ethUsd === null ? "ETH" : "USD"}, built from confirmed curve and pool trades.
+          </p>
         </div>
         <div className="chart-controls">
           {kind === "candle" ? (
@@ -154,6 +186,22 @@ export function PriceChart({
               ))}
             </div>
           ) : null}
+          <div className="segmented" role="group" aria-label="Chart value">
+            <button
+              type="button"
+              aria-pressed={metric === "mcap"}
+              onClick={() => setMetric("mcap")}
+            >
+              MC
+            </button>
+            <button
+              type="button"
+              aria-pressed={metric === "price"}
+              onClick={() => setMetric("price")}
+            >
+              Price
+            </button>
+          </div>
           <div className="segmented" role="group" aria-label="Chart type">
             <button type="button" aria-pressed={kind === "line"} onClick={() => setKind("line")}>
               Line
@@ -181,4 +229,20 @@ export function PriceChart({
       )}
     </section>
   );
+}
+
+/** Adds transparency to a hex (#rrggbb / #rgb) or rgb() color; other formats pass through. */
+function withAlpha(color: string, alpha: number): string {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim());
+  if (hex?.[1]) {
+    const value = hex[1].length === 3 ? hex[1].replace(/./gu, (digit) => digit + digit) : hex[1];
+    const [r, g, b] = [0, 2, 4].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16));
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/iu.exec(color.trim());
+  if (rgb?.[1]) {
+    const [r, g, b] = rgb[1].split(/[\s,/]+/u);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return color;
 }

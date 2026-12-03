@@ -65,6 +65,33 @@ export function formatUsdCompact(usd: number): string {
   return usd >= 10 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`;
 }
 
+const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉";
+
+/**
+ * Compact ETH price for very small values, the way token screeners show them:
+ * zeros after the decimal point are counted in a subscript, so
+ * 0.00000000008025 ETH becomes 0.0₁₀8025 ETH. Values from 0.0001 up use formatEth.
+ */
+export function formatEthPrice(wei: bigint): string {
+  if (wei <= 0n) return "0 ETH";
+  if (wei >= 10n ** 14n) return formatEth(wei);
+  const fraction = wei.toString().padStart(18, "0");
+  const zeros = fraction.search(/[1-9]/u);
+  const digits = fraction.slice(zeros, zeros + 4).replace(/0+$/u, "") || "0";
+  const count = String(zeros)
+    .split("")
+    .map((digit) => subscriptDigits[Number(digit)])
+    .join("");
+  return `0.0${count}${digits} ETH`;
+}
+
+/** Full decimal ETH value, for tooltips and copying. */
+export function formatEthFull(wei: bigint): string {
+  const whole = wei / 10n ** 18n;
+  const fraction = (wei % 10n ** 18n).toString().padStart(18, "0").replace(/0+$/u, "");
+  return `${whole}${fraction ? `.${fraction}` : ""} ETH`;
+}
+
 /** Formats a wei amount as ETH with significant digits kept for very small prices. */
 export function formatEth(wei: bigint): string {
   const negative = wei < 0n;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { failed, loading, type AsyncState } from "../async-state";
 import {
@@ -12,8 +12,16 @@ import {
 import { buildGraduateTransaction } from "../trade-transaction";
 import { CreatorIdentityBadge } from "./creator-identity-badge";
 import { useNetwork } from "./network-provider";
-import { formatEth, formatMarketCap, formatTokenAmount, supplyShare } from "../token-market-state";
+import {
+  formatEth,
+  formatEthFull,
+  formatEthPrice,
+  formatMarketCap,
+  formatTokenAmount,
+  supplyShare,
+} from "../token-market-state";
 import { shortAccount } from "../wallet-state";
+import { AnimatedPercent, GraduationMeter } from "./graduation-meter";
 import { PriceChart } from "./price-chart";
 import { TokenLinks, useTokenMetadata } from "./token-links";
 import { CopyAddress } from "./copy-address";
@@ -188,7 +196,11 @@ function TokenMetrics({
   const ethUsd = useEthUsd();
   return (
     <dl className="token-metrics">
-      <Metric label="Price" value={market.priceWei === null ? "" : formatEth(market.priceWei)} />
+      <Metric
+        label="Price"
+        value={market.priceWei === null ? "" : formatEthPrice(market.priceWei)}
+        title={market.priceWei === null ? undefined : formatEthFull(market.priceWei)}
+      />
       <Metric
         label="Market cap"
         value={market.marketCapWei === null ? "" : formatMarketCap(market.marketCapWei, ethUsd)}
@@ -202,13 +214,24 @@ function TokenMetrics({
   );
 }
 
-function Metric({ label, value }: Readonly<{ label: string; value: string }>) {
+function Metric({
+  label,
+  value,
+  title,
+}: Readonly<{ label: string; value: string; title?: string | undefined }>) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value || <span aria-hidden="true">&nbsp;</span>}</dd>
+      <dd title={title}>{value || <span aria-hidden="true">&nbsp;</span>}</dd>
     </div>
   );
+}
+
+/** ETH still needed for graduation, e.g. "0.0990 ETH"; null when unknown. */
+function remainingToGraduate(token: TokenDetailData): string | null {
+  if (!/^\d+$/u.test(token.nativeRaised) || !/^\d+$/u.test(token.graduationThreshold)) return null;
+  const remaining = BigInt(token.graduationThreshold) - BigInt(token.nativeRaised);
+  return remaining > 0n ? `${formatNativeWei(remaining.toString())} ETH` : null;
 }
 
 function GraduationPanel({
@@ -227,7 +250,11 @@ function GraduationPanel({
           <AnimatedPercent value={progressPercent} />
         </strong>
       </div>
-      <GraduationMeter value={progressPercent} lifecycle={token.lifecycle} />
+      <GraduationMeter
+        value={progressPercent}
+        done={token.lifecycle === "graduated"}
+        remainingLabel={remainingToGraduate(token)}
+      />
       <div className="progress-values">
         <span>{formatNativeWei(token.nativeRaised)} ETH raised</span>
         <span>{formatNativeWei(token.graduationThreshold)} ETH target</span>
@@ -235,69 +262,6 @@ function GraduationPanel({
       <GraduationNotice token={token} onGraduated={onGraduated} />
     </section>
   );
-}
-
-/** Fills from the previous value to the new one, so every trade visibly moves the bar. */
-function GraduationMeter({
-  value,
-  lifecycle,
-}: Readonly<{ value: number; lifecycle: TokenDetailData["lifecycle"] }>) {
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setShown(Math.min(100, Math.max(0, value))));
-    return () => window.cancelAnimationFrame(frame);
-  }, [value]);
-  const done = lifecycle === "graduated" || value >= 100;
-  return (
-    <div className="graduation-meter">
-      <div
-        className={`graduation-track${done ? " graduation-track-done" : ""}`}
-        role="progressbar"
-        aria-label="Graduation progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(value * 10) / 10}
-      >
-        <span className="graduation-fill" style={{ width: `${shown}%` }}>
-          <span className="graduation-head" aria-hidden="true" />
-        </span>
-        {[25, 50, 75].map((mark) => (
-          <i
-            key={mark}
-            className={`graduation-mark${shown >= mark ? " graduation-mark-passed" : ""}`}
-            style={{ left: `${mark}%` }}
-            aria-hidden="true"
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Counts the percentage up to its value with an ease-out, respecting reduced motion. */
-function AnimatedPercent({ value }: Readonly<{ value: number }>) {
-  const [current, setCurrent] = useState(value);
-  const previous = useRef(0);
-  useEffect(() => {
-    const from = previous.current;
-    previous.current = value;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCurrent(value);
-      return;
-    }
-    const started = performance.now();
-    const duration = 1_200;
-    let frame = 0;
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - started) / duration);
-      const eased = 1 - (1 - progress) ** 3;
-      setCurrent(from + (value - from) * eased);
-      if (progress < 1) frame = window.requestAnimationFrame(step);
-    };
-    frame = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(frame);
-  }, [value]);
-  return <>{current.toFixed(1)}%</>;
 }
 
 type FallbackTxState =
