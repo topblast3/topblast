@@ -7,6 +7,8 @@ export interface TokenListItem {
   readonly metadataUri?: string | null;
   readonly lifecycle: "active" | "graduating" | "graduated" | "failed";
   readonly graduationProgressPercent: number;
+  /** Market cap in wei derived from the indexed ETH raised. */
+  readonly marketCapWei?: bigint | null;
 }
 
 export type TokenListView =

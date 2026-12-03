@@ -14,7 +14,6 @@ import {
 const curveAbi = parseAbi([
   "function config() view returns (uint256 graduationThresholdNative, uint256 virtualNativeReserve, uint256 virtualTokenReserve, uint16 sniperTaxStartBps, uint32 sniperTaxDecaySeconds, uint16 maxWalletBps, uint32 maxWalletWindowSeconds, uint256 launchFeeNative)",
   "function nativeRaised() view returns (uint256)",
-  "function launchedAtBlock() view returns (uint64)",
   "function graduationPool() view returns (address)",
   "function feeVault() view returns (address)",
 ]);
@@ -24,8 +23,9 @@ const transferEvent = parseAbiItem(
 const creatorFeeEvent = parseAbiItem(
   "event CreatorFeeDeposited(address indexed token, address indexed creator, uint256 amount)",
 );
-const logChunkBlocks = 500_000n;
-const maxLogChunks = 40;
+const initialLogSpan = 500_000n;
+const minLogSpan = 2_000n;
+const maxLogRequests = 200;
 
 export interface CreatorFeeDeposit {
   readonly amount: bigint;
@@ -89,8 +89,11 @@ export function useTokenMarket(
       }
 
       try {
-        const [fromBlock, latest, pool, feeVault] = await Promise.all([
-          client.readContract({ ...curve, functionName: "launchedAtBlock" }),
+        // Robinhood Chain is an Arbitrum Orbit chain, where `block.number` inside a
+        // contract is the parent-chain block. `launchedAtBlock()` is therefore not a
+        // block of this chain, so the scan starts at the launch transaction's block.
+        const [receipt, latest, pool, feeVault] = await Promise.all([
+          client.getTransactionReceipt({ hash: token.launchTransactionHash }),
           client.getBlockNumber(),
           client
             .readContract({ ...curve, functionName: "graduationPool" })
@@ -99,25 +102,39 @@ export function useTokenMarket(
         ]);
         const transfers: { from: `0x${string}`; to: `0x${string}`; value: bigint }[] = [];
         const deposits: CreatorFeeDeposit[] = [];
-        let start = fromBlock;
-        for (let chunk = 0; start <= latest; chunk += 1) {
-          if (chunk >= maxLogChunks) throw new Error("Token history is too long to scan here.");
-          const end = start + logChunkBlocks - 1n < latest ? start + logChunkBlocks - 1n : latest;
-          const [transferLogs, feeLogs] = await Promise.all([
-            client.getLogs({
-              address: token.address,
-              event: transferEvent,
-              fromBlock: start,
-              toBlock: end,
-            }),
-            client.getLogs({
-              address: feeVault,
-              event: creatorFeeEvent,
-              args: { token: token.address },
-              fromBlock: start,
-              toBlock: end,
-            }),
-          ]);
+        let start = receipt.blockNumber;
+        let span = initialLogSpan;
+        let requests = 0;
+        while (start <= latest) {
+          if (cancelled) return;
+          if (requests >= maxLogRequests) throw new Error("Token history is too long to scan here.");
+          requests += 1;
+          const end = start + span - 1n < latest ? start + span - 1n : latest;
+          let transferLogs;
+          let feeLogs;
+          try {
+            [transferLogs, feeLogs] = await Promise.all([
+              client.getLogs({
+                address: token.address,
+                event: transferEvent,
+                fromBlock: start,
+                toBlock: end,
+              }),
+              client.getLogs({
+                address: feeVault,
+                event: creatorFeeEvent,
+                args: { token: token.address },
+                fromBlock: start,
+                toBlock: end,
+              }),
+            ]);
+          } catch (error) {
+            // RPCs cap the block range or result size of eth_getLogs. Retry smaller.
+            if (span <= minLogSpan) throw error;
+            span /= 4n;
+            if (span < minLogSpan) span = minLogSpan;
+            continue;
+          }
           for (const log of transferLogs) {
             const { from, to, value } = log.args;
             if (from && to && value !== undefined) transfers.push({ from, to, value });
@@ -159,7 +176,7 @@ export function useTokenMarket(
     return () => {
       cancelled = true;
     };
-  }, [rpcUrl, token.address, token.curve, refreshKey]);
+  }, [rpcUrl, token.address, token.curve, token.launchTransactionHash, refreshKey]);
 
   return market;
 }

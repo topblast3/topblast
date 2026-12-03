@@ -15,9 +15,54 @@ export function curvePriceWei(
   return (reserve * reserve * 10n ** 18n) / (virtualNative * virtualTokens);
 }
 
+/**
+ * Virtual ETH reserve each curve starts with, per chain. Mirrors
+ * packages/shared/src/launch-profile.ts (testnet 0.04 ETH, mainnet 0.248 ETH).
+ */
+const launchVirtualNativeWei: Readonly<Record<number, bigint>> = {
+  46_630: 40_000_000_000_000_000n,
+  4_663: 248_000_000_000_000_000n,
+};
+
+/** Market cap in wei from the indexed ETH raised, without an RPC read. */
+export function marketCapFromRaised(chainId: number, nativeRaised: string): bigint | null {
+  const virtualNative = launchVirtualNativeWei[chainId];
+  if (virtualNative === undefined || !/^\d+$/u.test(nativeRaised)) return null;
+  const price = curvePriceWei(virtualNative, tokenTotalSupply, BigInt(nativeRaised));
+  return price === null ? null : marketCapWei(price);
+}
+
 /** Fully diluted market cap in wei: price per token times the fixed supply. */
 export function marketCapWei(priceWei: bigint): bigint {
   return (priceWei * tokenTotalSupply) / 10n ** 18n;
+}
+
+/**
+ * Market cap for display: compact US dollars ($850, $1.2K, $3.4M) when the ETH
+ * price is known, otherwise ETH.
+ */
+export function formatMarketCap(wei: bigint, ethUsd: number | null): string {
+  if (ethUsd === null) return formatEth(wei);
+  return formatUsdCompact((Number(wei) / 1e18) * ethUsd);
+}
+
+/** Compact dollar amount: $0.42, $850, $1.2K, $12K, $3.4M, $1.1B. */
+export function formatUsdCompact(usd: number): string {
+  if (!Number.isFinite(usd) || usd <= 0) return "$0";
+  const units: readonly [number, string][] = [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "K"],
+  ];
+  for (const [size, suffix] of units) {
+    if (usd >= size) {
+      const scaled = usd / size;
+      const digits = scaled >= 100 ? 0 : 1;
+      return `$${scaled.toFixed(digits).replace(/\.0$/u, "")}${suffix}`;
+    }
+  }
+  return usd >= 10 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`;
 }
 
 /** Formats a wei amount as ETH with significant digits kept for very small prices. */

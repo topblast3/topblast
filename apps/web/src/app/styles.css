@@ -1184,9 +1184,64 @@ a.token-card:hover {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+.token-sparkline {
+  height: 72px;
+  margin-top: 18px;
+  position: relative;
+}
+.token-sparkline svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.token-sparkline-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.token-sparkline-area {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.token-sparkline-loading::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--line);
+}
+.token-card-stats {
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.token-card-stats > div {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+.token-card-stats dt {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+.token-card-stats dd {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.token-grid-empty {
+  padding: 40px 0;
+  color: var(--ink-soft);
+  text-align: center;
+}
 .progress-copy {
   margin-top: auto;
-  padding-top: 90px;
+  padding-top: 18px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1726,13 +1781,22 @@ a.token-card:hover {
 }
 .token-avatar {
   flex: 0 0 auto;
+  position: relative;
   overflow: hidden;
 }
+/* With a real logo the image fills the whole circle: no coloured ring or gap. */
+.token-avatar-image {
+  background: var(--surface-2);
+}
 .token-avatar img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
+  object-position: center;
+  border-radius: inherit;
 }
 .token-title-row {
   display: flex;
@@ -1796,10 +1860,68 @@ a.token-card:hover {
   font-size: 0.82rem;
   line-height: 1.5;
 }
-.contract-line code {
+.contract-line {
+  align-items: center;
+}
+.copy-address {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.copy-address code {
   color: var(--ink);
   font-size: 0.78rem;
   overflow-wrap: anywhere;
+}
+.copy-address-button {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink-soft);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    color 200ms var(--ease),
+    background-color 200ms var(--ease);
+}
+.copy-address-button:hover,
+.copy-address-button:focus-visible {
+  color: var(--ink);
+  background: var(--line);
+}
+.copy-address-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.copy-address-done {
+  color: #fff;
+  background: var(--ink);
+}
+.copy-address-done:hover {
+  color: #fff;
+  background: var(--ink);
+}
+.token-card-contract {
+  margin: 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+.token-card-contract .copy-address code {
+  white-space: nowrap;
 }
 .token-description {
   max-width: 68ch;
@@ -1845,7 +1967,12 @@ a.token-card:hover {
 }
 .token-data-column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
+}
+.token-data-column > * {
+  min-width: 0;
 }
 .token-metrics,
 .stats-grid,
@@ -2053,6 +2180,11 @@ a.token-card:hover {
 .chart-canvas {
   height: 340px;
   margin-top: 20px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  position: relative;
 }
 .chart-canvas-line {
   padding: 18px 6px 6px 18px;

@@ -12,10 +12,12 @@ import {
 import { buildGraduateTransaction } from "../trade-transaction";
 import { CreatorIdentityBadge } from "./creator-identity-badge";
 import { useNetwork } from "./network-provider";
-import { formatEth, formatTokenAmount, supplyShare } from "../token-market-state";
+import { formatEth, formatMarketCap, formatTokenAmount, supplyShare } from "../token-market-state";
 import { shortAccount } from "../wallet-state";
 import { PriceChart } from "./price-chart";
 import { TokenLinks, useTokenMetadata } from "./token-links";
+import { CopyAddress } from "./copy-address";
+import { useEthUsd } from "./use-eth-usd";
 import { TokenLogo } from "./token-logo";
 import { type TokenMarket, useTokenMarket } from "./use-token-market";
 import { TradePanel } from "./trade-panel";
@@ -141,7 +143,7 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
         {metadata?.description ? <p className="token-description">{metadata.description}</p> : null}
         <p className="contract-line">
           <span>Contract</span>
-          <code>{token.address}</code>
+          <CopyAddress address={token.address} />
         </p>
       </div>
       <TokenLinks metadata={metadata} />
@@ -183,17 +185,18 @@ function TokenMetrics({
   token,
   market,
 }: Readonly<{ token: TokenDetailData; market: TokenMarket }>) {
+  const ethUsd = useEthUsd();
   return (
     <dl className="token-metrics">
       <Metric label="Price" value={market.priceWei === null ? "" : formatEth(market.priceWei)} />
       <Metric
         label="Market cap"
-        value={market.marketCapWei === null ? "" : formatEth(market.marketCapWei)}
+        value={market.marketCapWei === null ? "" : formatMarketCap(market.marketCapWei, ethUsd)}
       />
       <Metric label="Raised" value={`${formatNativeWei(token.nativeRaised)} ETH`} />
       <Metric
         label="Holders"
-        value={market.holders === null ? "" : market.holders.length.toLocaleString("en-US")}
+        value={market.holders === null ? (market.historyError ? "—" : "…") : market.holders.length.toLocaleString("en-US")}
       />
     </dl>
   );

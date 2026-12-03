@@ -15,7 +15,10 @@ export function TokenLogo({
   const showImage = src !== null && failedSrc !== src;
 
   return (
-    <span className={`token-avatar${large ? " token-avatar-large" : ""}`} aria-hidden="true">
+    <span
+      className={`token-avatar${large ? " token-avatar-large" : ""}${showImage ? " token-avatar-image" : ""}`}
+      aria-hidden="true"
+    >
       {showImage ? (
         <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} />
       ) : (

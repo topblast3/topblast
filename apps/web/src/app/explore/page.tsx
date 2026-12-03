@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { TokenDiscovery } from "../../components/token-discovery";
+import { ExploreTokens } from "../../components/explore-tokens";
 import { MarketOverview } from "../../components/market-overview";
 
 export const metadata: Metadata = {
@@ -22,36 +22,7 @@ export default function ExplorePage() {
         </Link>
       </div>
       <MarketOverview />
-      <div className="filter-bar" aria-label="Token filters">
-        <span>Network</span>
-        <button className="filter-active" type="button">
-          Robinhood Chain
-        </button>
-        <label>
-          <span className="sr-only">Token status</span>
-          <select defaultValue="all">
-            <option value="all">All statuses</option>
-            <option value="active">Bonding curve</option>
-            <option value="graduating">Graduating</option>
-            <option value="graduated">Graduated</option>
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Sort tokens</span>
-          <select defaultValue="trending">
-            <option value="trending">Trending</option>
-            <option value="newest">Newest</option>
-            <option value="graduation">About to graduate</option>
-          </select>
-        </label>
-        <label className="explore-search">
-          <span className="sr-only">Search tokens</span>
-          <input type="search" placeholder="Search name, ticker, address" />
-        </label>
-      </div>
-      <div className="explore-results">
-        <TokenDiscovery limit={30} />
-      </div>
+      <ExploreTokens limit={30} />
     </section>
   );
 }
