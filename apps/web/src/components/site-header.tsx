@@ -105,48 +105,43 @@ function WalletControl() {
 
   if (state.status === "connected") {
     const wrongNetwork = state.snapshot.chainId !== network.chainId;
-    if (wrongNetwork) {
-      return (
-        <button
-          className="wallet-control wallet-warning"
-          type="button"
-          onClick={() => void switchNetwork()}
-          title={`Switch wallet to ${network.name}`}
-        >
-          Switch wallet network
-        </button>
-      );
-    }
+    const via = connector === "walletconnect" ? "WalletConnect" : "browser wallet";
     return (
-      <div className="wallet-menu-anchor" ref={anchorRef}>
+      <div className="wallet-session">
+        {wrongNetwork ? (
+          <button
+            className="wallet-control wallet-warning"
+            type="button"
+            onClick={() => void switchNetwork()}
+            title={`Switch wallet to ${network.name}`}
+          >
+            Switch wallet network
+          </button>
+        ) : (
+          <span
+            className="wallet-control wallet-connected"
+            title={`${state.snapshot.account} · ${via}`}
+          >
+            {shortAccount(state.snapshot.account)}
+          </span>
+        )}
         <button
-          className="wallet-control wallet-connected"
+          className="wallet-disconnect"
           type="button"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
-          title={state.snapshot.account}
+          onClick={() => void disconnect()}
+          aria-label="Disconnect wallet"
+          title="Disconnect wallet"
         >
-          {shortAccount(state.snapshot.account)}
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M12 3v8M6.3 6.8a7.5 7.5 0 1 0 11.4 0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
         </button>
-        {menuOpen ? (
-          <div className="wallet-menu" role="menu">
-            <p className="wallet-menu-label">
-              {connector === "walletconnect" ? "Connected with WalletConnect" : "Browser wallet"}
-            </p>
-            <button
-              className="wallet-menu-item"
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                void disconnect();
-              }}
-            >
-              Disconnect
-            </button>
-          </div>
-        ) : null}
       </div>
     );
   }

@@ -37,6 +37,9 @@ export function createGateway(options) {
         headers: upstreamHeaders(request.headers, requestId),
         body: requestBody(request),
         signal: AbortSignal.timeout(configuration.timeoutMs),
+        // Pass upstream redirects (such as the X OAuth callback) to the browser instead
+        // of following them here and proxying the target page under the API domain.
+        redirect: "manual",
         duplex: "half",
       });
       return proxyResponse(upstream, requestId, corsHeaders);

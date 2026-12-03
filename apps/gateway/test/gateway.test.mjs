@@ -74,8 +74,10 @@ test("gateway maps upstream failures to a readable service error", async () => {
 
 test("gateway preserves metadata authorization and OAuth redirects", async () => {
   let authorization;
+  let redirectMode;
   const gateway = configuredGateway(async (_url, init) => {
     authorization = init.headers.get("authorization");
+    redirectMode = init.redirect;
     return new Response(null, {
       status: 302,
       headers: { location: "https://topblast.example/launch#x_session=test" },
@@ -89,6 +91,7 @@ test("gateway preserves metadata authorization and OAuth redirects", async () =>
 
   assert.equal(response.status, 302);
   assert.equal(authorization, "Bearer session");
+  assert.equal(redirectMode, "manual");
   assert.equal(response.headers.get("location"), "https://topblast.example/launch#x_session=test");
 });
 

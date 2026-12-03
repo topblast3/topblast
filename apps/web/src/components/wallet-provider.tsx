@@ -153,7 +153,9 @@ export function WalletProvider({
         }
         storeConnector(null);
       }
-      if (injected !== null) {
+      // After an explicit disconnect, stay disconnected until the user connects again,
+      // even when the browser wallet still grants this site access.
+      if (injected !== null && !disconnectedByUser()) {
         attach(injected, "injected");
         await readSnapshot(injected);
         return;
@@ -227,6 +229,7 @@ export function WalletProvider({
       }
     }
     release();
+    markDisconnectedByUser();
     setState({ status: "disconnected" });
   }, [connector, release]);
 
@@ -401,6 +404,24 @@ function storedConnector(): WalletConnectorId | null {
     return parseWalletConnector(window.localStorage.getItem(connectorStorageKey));
   } catch {
     return null;
+  }
+}
+
+const disconnectedValue = "disconnected";
+
+function disconnectedByUser(): boolean {
+  try {
+    return window.localStorage.getItem(connectorStorageKey) === disconnectedValue;
+  } catch {
+    return false;
+  }
+}
+
+function markDisconnectedByUser(): void {
+  try {
+    window.localStorage.setItem(connectorStorageKey, disconnectedValue);
+  } catch {
+    // Storage can be blocked; a reload may then reconnect the browser wallet.
   }
 }
 
