@@ -102,3 +102,9 @@ export function tokenLogoSrc(metadataUri: string | null | undefined): string | n
   const cid = ipfsCid(metadataUri);
   return cid === null ? null : `/api/token-image/${cid}`;
 }
+
+/** Browser URL of a token's public metadata (description and links). */
+export function tokenMetadataSrc(metadataUri: string | null | undefined): string | null {
+  const cid = ipfsCid(metadataUri);
+  return cid === null ? null : `/api/token-metadata/${cid}`;
+}

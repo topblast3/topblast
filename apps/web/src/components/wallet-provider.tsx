@@ -82,19 +82,25 @@ export function WalletProvider({
   const providerRef = useRef<EthereumProvider | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
 
-  const readSnapshot = useCallback(async (provider: EthereumProvider) => {
-    const [accountsValue, chainValue] = await Promise.all([
-      provider.request({ method: "eth_accounts" }),
-      provider.request({ method: "eth_chainId" }),
-    ]);
-    const account = Array.isArray(accountsValue) ? parseWalletAccount(accountsValue[0]) : null;
-    const chainId = parseHexChainId(chainValue);
-    setState(
-      account !== null && chainId !== null
-        ? { status: "connected", snapshot: { account, chainId } }
-        : { status: "disconnected" },
-    );
-  }, []);
+  const readSnapshot = useCallback(
+    async (provider: EthereumProvider): Promise<WalletSnapshot | null> => {
+      const [accountsValue, chainValue] = await Promise.all([
+        provider.request({ method: "eth_accounts" }),
+        provider.request({ method: "eth_chainId" }),
+      ]);
+      const account = Array.isArray(accountsValue) ? parseWalletAccount(accountsValue[0]) : null;
+      const chainId = parseHexChainId(chainValue);
+      const snapshot = account !== null && chainId !== null ? { account, chainId } : null;
+      setState(snapshot ? { status: "connected", snapshot } : { status: "disconnected" });
+      return snapshot;
+    },
+    [],
+  );
+
+  // Lets connect() ask for a network switch without depending on switchNetwork's identity.
+  const switchNetworkRef = useRef<() => Promise<void>>(async () => undefined);
+  const targetChainId = useRef(network.chainId);
+  targetChainId.current = network.chainId;
 
   const release = useCallback(() => {
     detachRef.current?.();
@@ -188,7 +194,10 @@ export function WalletProvider({
           if (!provider.session) await provider.connect();
           attach(provider, "walletconnect");
           storeConnector("walletconnect");
-          await readSnapshot(provider);
+          const snapshot = await readSnapshot(provider);
+          if (snapshot && snapshot.chainId !== targetChainId.current) {
+            await switchNetworkRef.current();
+          }
           return;
         }
 
@@ -200,7 +209,11 @@ export function WalletProvider({
         await provider.request({ method: "eth_requestAccounts" });
         attach(provider, "injected");
         storeConnector("injected");
-        await readSnapshot(provider);
+        // Right after connecting, move the wallet to the network chosen in the header.
+        const snapshot = await readSnapshot(provider);
+        if (snapshot && snapshot.chainId !== targetChainId.current) {
+          await switchNetworkRef.current();
+        }
       } catch (error) {
         setState({
           status: "error",
@@ -269,6 +282,17 @@ export function WalletProvider({
       }
     }
   }, [network, readSnapshot]);
+  switchNetworkRef.current = switchNetwork;
+
+  // When the visitor picks another network in the header, follow with the wallet.
+  const previousChainId = useRef(network.chainId);
+  const connectedChainId = state.status === "connected" ? state.snapshot.chainId : null;
+  useEffect(() => {
+    if (previousChainId.current === network.chainId) return;
+    previousChainId.current = network.chainId;
+    if (connectedChainId !== null && connectedChainId !== network.chainId) void switchNetwork();
+    // Only a header network change should trigger this, not wallet updates.
+  }, [network.chainId]);
 
   const sendTransaction = useCallback(async (transaction: WalletTransaction) => {
     const provider = providerRef.current;

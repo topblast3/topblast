@@ -169,7 +169,8 @@ export function TradePanel({
       <div className="trade-side" role="group" aria-label="Trade side">
         {(["buy", "sell"] as const).map((value) => (
           <button
-            className={side === value ? "trade-side-active" : undefined}
+            className={`trade-side-${value}${side === value ? " trade-side-active" : ""}`}
+            aria-pressed={side === value}
             key={value}
             type="button"
             onClick={() => {
@@ -250,7 +251,7 @@ export function TradePanel({
         </p>
       </div>
       <button
-        className="button trade-submit"
+        className={`button trade-submit trade-confirm-${side}`}
         type="button"
         disabled={quoteState.kind !== "content"}
         onClick={() => setReviewOpen(true)}
@@ -266,7 +267,6 @@ export function TradePanel({
           outputSymbol={outputSymbol}
           quote={quoteState.quote}
           recipient={wallet.snapshot.account}
-          networkName={network.name}
           route={token.lifecycle === "graduated" ? "Uniswap v4" : "Bonding curve"}
           onClose={() => setReviewOpen(false)}
           onConfirm={() => void submitTrade()}

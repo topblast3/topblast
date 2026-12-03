@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failed, loading, type AsyncState } from "../async-state";
 import {
@@ -14,6 +14,8 @@ import { CreatorIdentityBadge } from "./creator-identity-badge";
 import { useNetwork } from "./network-provider";
 import { formatEth, formatTokenAmount, supplyShare } from "../token-market-state";
 import { shortAccount } from "../wallet-state";
+import { PriceChart } from "./price-chart";
+import { TokenLinks, useTokenMetadata } from "./token-links";
 import { TokenLogo } from "./token-logo";
 import { type TokenMarket, useTokenMarket } from "./use-token-market";
 import { TradePanel } from "./trade-panel";
@@ -108,7 +110,6 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
             explorerUrl={network.explorerUrl}
             refreshKey={marketRefresh}
           >
-            <EmptyChart />
             <GraduationPanel
               token={token}
               progressPercent={progressPercent}
@@ -123,6 +124,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
 }
 
 function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
+  const metadata = useTokenMetadata(token.metadataUri);
   return (
     <header className="token-identity">
       <TokenLogo metadataUri={token.metadataUri} symbol={token.symbol} large />
@@ -136,16 +138,13 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
           <CreatorIdentityBadge creator={token.creator} />
           <TokenSecurityBadges token={token.address} />
         </div>
+        {metadata?.description ? <p className="token-description">{metadata.description}</p> : null}
         <p className="contract-line">
           <span>Contract</span>
           <code>{token.address}</code>
         </p>
       </div>
-      <div className="indexed-network">
-        <small>Network</small>
-        <strong>{token.chainId === 4_663 ? "Robinhood Mainnet" : "Robinhood Testnet"}</strong>
-        <span>Chain ID {token.chainId}</span>
-      </div>
+      <TokenLinks metadata={metadata} />
     </header>
   );
 }
@@ -164,16 +163,18 @@ function TokenMetricsAndActivity({
   children: React.ReactNode;
 }>) {
   const market = useTokenMarket(token, rpcUrl, refreshKey);
+  const trades = useTokenTrades(token, refreshKey);
+  const currentMarketCap = market.marketCapWei === null ? null : Number(market.marketCapWei) / 1e18;
   return (
     <>
       <TokenMetrics token={token} market={market} />
-      {children}
-      <ActivityPanel
-        token={token}
-        market={market}
-        explorerUrl={explorerUrl}
-        refreshKey={refreshKey}
+      <PriceChart
+        trades={trades.status === "success" ? trades.data : []}
+        loading={trades.status === "loading" || trades.status === "idle"}
+        currentMarketCap={currentMarketCap}
       />
+      {children}
+      <ActivityPanel token={token} market={market} explorerUrl={explorerUrl} trades={trades} />
     </>
   );
 }
@@ -207,22 +208,6 @@ function Metric({ label, value }: Readonly<{ label: string; value: string }>) {
   );
 }
 
-function EmptyChart() {
-  return (
-    <section className="data-panel chart-panel" aria-labelledby="chart-title">
-      <div className="panel-heading">
-        <div>
-          <h2 id="chart-title">Onchain price</h2>
-          <p>Built from confirmed curve and pool swaps.</p>
-        </div>
-      </div>
-      <div className="chart-empty" aria-hidden="true">
-        <span className="chart-line" aria-hidden="true" />
-      </div>
-    </section>
-  );
-}
-
 function GraduationPanel({
   token,
   progressPercent,
@@ -235,18 +220,11 @@ function GraduationPanel({
           <h2 id="graduation-title">Graduation progress</h2>
           <p>ETH held by the curve toward automatic v4 liquidity.</p>
         </div>
-        <strong>{progressPercent.toFixed(1)}%</strong>
+        <strong>
+          <AnimatedPercent value={progressPercent} />
+        </strong>
       </div>
-      <div
-        className="progress-track progress-track-large"
-        role="progressbar"
-        aria-label="Graduation progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progressPercent}
-      >
-        <span style={{ width: `${progressPercent}%` }} />
-      </div>
+      <GraduationMeter value={progressPercent} lifecycle={token.lifecycle} />
       <div className="progress-values">
         <span>{formatNativeWei(token.nativeRaised)} ETH raised</span>
         <span>{formatNativeWei(token.graduationThreshold)} ETH target</span>
@@ -254,6 +232,69 @@ function GraduationPanel({
       <GraduationNotice token={token} onGraduated={onGraduated} />
     </section>
   );
+}
+
+/** Fills from the previous value to the new one, so every trade visibly moves the bar. */
+function GraduationMeter({
+  value,
+  lifecycle,
+}: Readonly<{ value: number; lifecycle: TokenDetailData["lifecycle"] }>) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setShown(Math.min(100, Math.max(0, value))));
+    return () => window.cancelAnimationFrame(frame);
+  }, [value]);
+  const done = lifecycle === "graduated" || value >= 100;
+  return (
+    <div className="graduation-meter">
+      <div
+        className={`graduation-track${done ? " graduation-track-done" : ""}`}
+        role="progressbar"
+        aria-label="Graduation progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(value * 10) / 10}
+      >
+        <span className="graduation-fill" style={{ width: `${shown}%` }}>
+          <span className="graduation-head" aria-hidden="true" />
+        </span>
+        {[25, 50, 75].map((mark) => (
+          <i
+            key={mark}
+            className={`graduation-mark${shown >= mark ? " graduation-mark-passed" : ""}`}
+            style={{ left: `${mark}%` }}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Counts the percentage up to its value with an ease-out, respecting reduced motion. */
+function AnimatedPercent({ value }: Readonly<{ value: number }>) {
+  const [current, setCurrent] = useState(value);
+  const previous = useRef(0);
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = value;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setCurrent(value);
+      return;
+    }
+    const started = performance.now();
+    const duration = 1_200;
+    let frame = 0;
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - (1 - progress) ** 3;
+      setCurrent(from + (value - from) * eased);
+      if (progress < 1) frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{current.toFixed(1)}%</>;
 }
 
 type FallbackTxState =
@@ -376,15 +417,14 @@ function ActivityPanel({
   token,
   market,
   explorerUrl,
-  refreshKey,
+  trades,
 }: Readonly<{
   token: TokenDetailData;
   market: TokenMarket;
   explorerUrl: string;
-  refreshKey: number;
+  trades: AsyncState<readonly TradeRow[]>;
 }>) {
   const [tab, setTab] = useState<ActivityTab>("trades");
-  const trades = useTokenTrades(token, refreshKey);
   const tabs: readonly { readonly id: ActivityTab; readonly label: string }[] = [
     { id: "trades", label: "Trades" },
     { id: "holders", label: "Holders" },
@@ -433,7 +473,7 @@ function useTokenTrades(
     void (async () => {
       try {
         const response = await fetch(
-          `${baseUrl}/v1/market/trades?chainId=${token.chainId}&limit=50&token=${token.address}`,
+          `${baseUrl}/v1/market/trades?chainId=${token.chainId}&limit=100&token=${token.address}`,
           { headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal },
         );
         const payload = (await response.json()) as {
@@ -480,7 +520,9 @@ function TradesTable({
       <tbody>
         {state.data.map((trade) => (
           <tr key={trade.transactionHash}>
-            <td className={`trade-side-${trade.side}`}>{trade.side === "buy" ? "Buy" : "Sell"}</td>
+            <td className={`activity-side-${trade.side}`}>
+              {trade.side === "buy" ? "Buy" : "Sell"}
+            </td>
             <td>{formatEth(BigInt(trade.nativeAmount)).replace(" ETH", "")}</td>
             <td>{formatTokenAmount(BigInt(trade.tokenAmount))}</td>
             <td>

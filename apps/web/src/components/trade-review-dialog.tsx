@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import { formatDecimalUnits, type TradeQuote } from "../trade-quote-state";
 import { shortAccount } from "../wallet-state";
@@ -12,7 +13,6 @@ interface TradeReviewDialogProps {
   readonly outputSymbol: string;
   readonly quote: TradeQuote;
   readonly recipient: `0x${string}`;
-  readonly networkName: string;
   readonly route: string;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
@@ -27,7 +27,6 @@ export function TradeReviewDialog({
   outputSymbol,
   quote,
   recipient,
-  networkName,
   route,
   onClose,
   onConfirm,
@@ -47,7 +46,8 @@ export function TradeReviewDialog({
   }, [onClose, open]);
 
   if (!open) return null;
-  return (
+  // Rendered on <body> so no parent stacking context (sticky panel, chart) can cover it.
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -101,14 +101,13 @@ export function TradeReviewDialog({
           />
           <ReviewRow label="Recipient" value={shortAccount(recipient)} />
           <ReviewRow label="Route" value={route} />
-          <ReviewRow label="Network" value={networkName} />
         </dl>
         <div className="notice-panel">
           <strong>Wallet confirmation required</strong>
           <p>Confirm the contract address, amount, minimum received, and network in your wallet.</p>
         </div>
         <button
-          className="button dialog-confirm"
+          className={`button dialog-confirm trade-confirm-${side}`}
           type="button"
           disabled={confirmDisabled}
           onClick={onConfirm}
@@ -116,7 +115,8 @@ export function TradeReviewDialog({
           {confirmLabel}
         </button>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

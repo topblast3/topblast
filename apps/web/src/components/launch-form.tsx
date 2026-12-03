@@ -337,7 +337,6 @@ export function LaunchForm() {
       <aside className="launch-review" aria-label="Launch configuration">
         <p className="eyebrow">Launch configuration</p>
         <dl>
-          <ReviewItem label="Network" value={`${network.name} · ${network.chainId}`} />
           <ReviewItem label="Supply" value="1,000,000,000 tokens" />
           <ReviewItem label="Creator fee" value="1%" />
           <ReviewItem label="Graduation" value={`${network.graduationThreshold} curve reserve`} />

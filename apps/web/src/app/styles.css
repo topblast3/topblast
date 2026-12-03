@@ -1801,24 +1801,40 @@ a.token-card:hover {
   font-size: 0.78rem;
   overflow-wrap: anywhere;
 }
-.indexed-network {
-  padding: 14px 18px;
-  display: flex;
-  align-items: flex-end;
-  flex-direction: column;
-  gap: 4px;
-  text-align: right;
-  background: var(--surface-2);
-  border-radius: var(--radius-md);
-}
-.indexed-network small,
-.indexed-network span {
+.token-description {
+  max-width: 68ch;
+  margin: 10px 0 0;
   color: var(--ink-soft);
-  font-size: 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
-.indexed-network strong {
-  font-size: 1rem;
-  font-weight: 500;
+.token-links {
+  align-self: start;
+  display: flex;
+  gap: 8px;
+}
+.token-links a {
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--surface-2);
+  border-radius: 50%;
+  transition:
+    background-color 200ms var(--ease),
+    color 200ms var(--ease);
+}
+.token-links a:hover,
+.token-links a:focus-visible {
+  color: #fff;
+  background: var(--ink);
+}
+.token-links svg {
+  width: 18px;
+  height: 18px;
 }
 .token-workspace {
   margin-top: 10px;
@@ -1840,9 +1856,11 @@ a.token-card:hover {
   gap: 10px;
 }
 .token-metrics,
-.stats-grid,
 .fee-summary-grid {
   grid-template-columns: repeat(4, 1fr);
+}
+.stats-grid {
+  grid-template-columns: repeat(3, 1fr);
 }
 .reward-summary-grid {
   grid-template-columns: repeat(3, 1fr);
@@ -1998,6 +2016,124 @@ a.token-card:hover {
   color: var(--ink-soft);
   font-size: 0.9rem;
 }
+.chart-heading {
+  flex-wrap: wrap;
+}
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.segmented {
+  padding: 3px;
+  display: inline-flex;
+  gap: 2px;
+  background: var(--surface-2);
+  border-radius: 999px;
+}
+.segmented button {
+  min-height: 32px;
+  padding: 0 14px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease),
+    color 200ms var(--ease);
+}
+.segmented button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(17 17 17 / 8%);
+}
+.chart-canvas {
+  height: 340px;
+  margin-top: 20px;
+}
+.graduation-meter {
+  margin-top: 24px;
+}
+.graduation-track {
+  height: 14px;
+  position: relative;
+  background: var(--surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.graduation-fill {
+  height: 100%;
+  min-width: 14px;
+  position: relative;
+  display: block;
+  background-color: var(--accent);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 18%) 0 8px,
+    transparent 8px 16px
+  );
+  background-size: 22.6px 22.6px;
+  border-radius: inherit;
+  transition: width 1200ms var(--ease);
+  animation: graduation-stripes 900ms linear infinite;
+}
+.graduation-head {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  animation: graduation-pulse 1.6s var(--ease) infinite;
+}
+.graduation-mark {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--line-strong);
+  border-radius: 2px;
+  transition: background-color 400ms var(--ease);
+}
+.graduation-mark-passed {
+  background: rgb(255 255 255 / 55%);
+}
+.graduation-track-done .graduation-fill {
+  background-color: var(--success);
+  animation: none;
+}
+.graduation-track-done .graduation-head {
+  display: none;
+}
+@keyframes graduation-stripes {
+  to {
+    background-position: 22.6px 0;
+  }
+}
+@keyframes graduation-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: translateY(-50%) scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graduation-fill,
+  .graduation-head {
+    animation: none;
+    transition: none;
+  }
+}
 .progress-track-large {
   height: 12px;
   margin-top: 24px;
@@ -2106,10 +2242,10 @@ a.token-card:hover {
 .activity-table a:hover {
   text-decoration: underline;
 }
-.trade-side-buy {
+.activity-side-buy {
   color: var(--success);
 }
-.trade-side-sell {
+.activity-side-sell {
   color: var(--danger);
 }
 .activity-tag {
@@ -2164,6 +2300,30 @@ a.token-card:hover {
 .trade-side .trade-side-active {
   color: #fff;
   background: var(--ink);
+}
+.trade-side .trade-side-buy.trade-side-active {
+  background: var(--success);
+}
+.trade-side .trade-side-sell.trade-side-active {
+  background: var(--danger);
+}
+.trade-side .trade-side-buy:not(.trade-side-active):hover {
+  color: var(--success);
+}
+.trade-side .trade-side-sell:not(.trade-side-active):hover {
+  color: var(--danger);
+}
+.button.trade-confirm-buy:not(:disabled) {
+  background: var(--success);
+}
+.button.trade-confirm-buy:not(:disabled):hover {
+  background: color-mix(in srgb, var(--success) 85%, #000);
+}
+.button.trade-confirm-sell:not(:disabled) {
+  background: var(--danger);
+}
+.button.trade-confirm-sell:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 85%, #000);
 }
 .trade-amount {
   margin-top: 10px;
@@ -2302,7 +2462,7 @@ a.token-card:hover {
   background: rgb(10 10 10 / 55%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  z-index: 100;
+  z-index: 1000;
 }
 .trade-review-dialog {
   width: min(560px, 100%);
@@ -3176,10 +3336,8 @@ a.token-card:hover {
   .token-identity {
     grid-template-columns: auto 1fr;
   }
-  .indexed-network {
+  .token-links {
     grid-column: 1 / -1;
-    align-items: flex-start;
-    text-align: left;
   }
   .contract-line {
     flex-direction: column;

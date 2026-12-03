@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { useNetwork } from "./network-provider";
 
@@ -95,7 +96,7 @@ function TransactionResultDialog({
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -132,7 +133,7 @@ function TransactionResultDialog({
         <p id="tx-result-message" className="tx-result-message">
           {result.message ??
             (success
-              ? `Confirmed onchain on ${result.networkName}.`
+              ? "Confirmed onchain."
               : "The transaction did not complete. No changes were made unless the explorer shows otherwise.")}
         </p>
 
@@ -171,7 +172,8 @@ function TransactionResultDialog({
           )}
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

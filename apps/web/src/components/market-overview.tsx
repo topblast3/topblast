@@ -63,7 +63,6 @@ export function MarketOverview() {
   const data = state.kind === "content" ? state.data : null;
   return (
     <dl className="stats-grid" aria-busy={state.kind === "loading"}>
-      <Stat label="Active network" value={network.shortName} detail="Selected in the header" />
       <Stat
         label="Tokens launched"
         value={data ? formatCount(data.tokensLaunched) : "Loading…"}
@@ -72,7 +71,7 @@ export function MarketOverview() {
       <Stat
         label="Trades · 24h"
         value={data ? formatCount(data.trades24h) : "Loading…"}
-        detail="Selected network"
+        detail="Last 24 hours"
       />
       <Stat
         label="Volume · 24h"
