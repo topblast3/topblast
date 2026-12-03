@@ -4,26 +4,50 @@ import { useState } from "react";
 
 import { tokenLogoSrc } from "../token-logo-state";
 
-/** Token logo from its onchain metadata, falling back to the ticker initials. */
+/**
+ * Token logo from its onchain metadata. The ticker initials are always drawn first,
+ * so a token without a logo, a logo still loading, or a logo that fails to load
+ * all show the initials. The image only covers them once it has actually loaded.
+ */
 export function TokenLogo({
   metadataUri,
   symbol,
   large = false,
 }: Readonly<{ metadataUri?: string | null | undefined; symbol: string; large?: boolean }>) {
   const src = tokenLogoSrc(metadataUri);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const showImage = src !== null && failedSrc !== src;
+  const tryImage = src !== null && failedSrc !== src;
+  const loaded = tryImage && loadedSrc === src;
 
   return (
     <span
-      className={`token-avatar${large ? " token-avatar-large" : ""}${showImage ? " token-avatar-image" : ""}`}
+      className={`token-avatar${large ? " token-avatar-large" : ""}${loaded ? " token-avatar-image" : ""}`}
       aria-hidden="true"
     >
-      {showImage ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} />
-      ) : (
-        symbol.slice(0, 2)
-      )}
+      <span className="token-avatar-initials">{initials(symbol)}</span>
+      {tryImage ? (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={loaded ? "token-avatar-loaded" : undefined}
+          onLoad={(event) => {
+            // A zero-size image (broken or empty file) counts as a failure.
+            if (event.currentTarget.naturalWidth > 0) setLoadedSrc(src);
+            else setFailedSrc(src);
+          }}
+          onError={() => setFailedSrc(src)}
+        />
+      ) : null}
     </span>
   );
+}
+
+/** Up to two letters or digits from the ticker, uppercased; "?" when there are none. */
+function initials(symbol: string): string {
+  const letters = symbol.replace(/[^\p{L}\p{N}]/gu, "");
+  return (letters.slice(0, 2) || "?").toUpperCase();
 }

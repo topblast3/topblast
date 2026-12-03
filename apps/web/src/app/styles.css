@@ -1797,6 +1797,14 @@ a.token-card:hover {
   object-fit: cover;
   object-position: center;
   border-radius: inherit;
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+}
+.token-avatar img.token-avatar-loaded {
+  opacity: 1;
+}
+.token-avatar-image .token-avatar-initials {
+  visibility: hidden;
 }
 .token-title-row {
   display: flex;
