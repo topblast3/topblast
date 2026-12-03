@@ -167,6 +167,7 @@ async function loadXIdentity(accessToken: string) {
 async function pinFile(file: File, jwt: string) {
   const body = new FormData();
   body.set("file", file);
+  body.set("network", "public");
   const response = await fetch("https://uploads.pinata.cloud/v3/files", {
     method: "POST",
     headers: { authorization: `Bearer ${jwt}` },
