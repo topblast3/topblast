@@ -43,6 +43,15 @@ type XConnection =
   | { readonly kind: "connected"; readonly handle: string; readonly session: string }
   | { readonly kind: "error"; readonly message: string };
 
+/** X identity attestation (brief: OAuth + wallet signature -> onchain attestation). */
+type AttestationState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "signing" }
+  | { readonly kind: "writing" }
+  | { readonly kind: "attested"; readonly account: `0x${string}`; readonly hash: `0x${string}` | null }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "error"; readonly message: string };
+
 export function LaunchForm() {
   const { network } = useNetwork();
   const wallet = useWallet();
@@ -52,6 +61,7 @@ export function LaunchForm() {
   const [touched, setTouched] = useState<Partial<Record<keyof LaunchDraft, boolean>>>({});
   const [submission, setSubmission] = useState<SubmissionState>({ kind: "idle" });
   const [xConnection, setXConnection] = useState<XConnection>({ kind: "disconnected" });
+  const [attestation, setAttestation] = useState<AttestationState>({ kind: "idle" });
   const validationErrors = validateLaunchDraft(draft);
   const errors = visibleErrors(validationErrors, touched, wasReviewed);
   const isValid = !hasLaunchDraftErrors(validationErrors);
@@ -129,7 +139,57 @@ export function LaunchForm() {
       );
     }
     setXConnection({ kind: "disconnected" });
+    setAttestation({ kind: "idle" });
     setSubmission({ kind: "idle" });
+  }
+
+  /**
+   * Links the connected X account to the wallet onchain: the wallet signs a nonce
+   * message (no gas) and Topblast's attester writes the attestation. Returns false
+   * only when the creator declined or it failed; an unconfigured service is skipped.
+   */
+  async function attestIdentity(): Promise<boolean> {
+    if (xConnection.kind !== "connected" || wallet.state.status !== "connected") return false;
+    const account = wallet.state.snapshot.account;
+    if (attestation.kind === "attested" && attestation.account === account) return true;
+    if (attestation.kind === "unavailable") return true;
+    try {
+      setAttestation({ kind: "signing" });
+      const challenge = await identityRequest("/v1/auth/x/attestation/challenge", xConnection.session, {
+        account,
+      });
+      if (challenge.status === 503) {
+        setAttestation({ kind: "unavailable" });
+        return true;
+      }
+      const message = challenge.data?.message;
+      if (!challenge.ok || typeof message !== "string") {
+        throw new Error(challenge.message ?? "The identity request could not be created.");
+      }
+      const signature = await wallet.signMessage(account, message);
+      setAttestation({ kind: "writing" });
+      const result = await identityRequest("/v1/auth/x/attestation", xConnection.session, {
+        account,
+        signature,
+      });
+      if (!result.ok) throw new Error(result.message ?? "The identity attestation failed.");
+      const hash = result.data?.transactionHash;
+      setAttestation({
+        kind: "attested",
+        account,
+        hash: typeof hash === "string" && /^0x[a-fA-F0-9]{64}$/u.test(hash) ? (hash as `0x${string}`) : null,
+      });
+      return true;
+    } catch (error) {
+      const rejected = typeof error === "object" && error !== null && "code" in error && error.code === 4001;
+      setAttestation({
+        kind: "error",
+        message: rejected
+          ? "Signature declined. Sign the message to link your X account to this wallet."
+          : submissionError(error),
+      });
+      return false;
+    }
   }
 
   async function submitLaunch() {
@@ -154,6 +214,10 @@ export function LaunchForm() {
     }
 
     setSubmission({ kind: "signing" });
+    if (!(await attestIdentity())) {
+      setSubmission({ kind: "error", message: "Link your X account to this wallet before launching." });
+      return;
+    }
     let hash: `0x${string}` | null = null;
     try {
       const metadata = await uploadMetadata(draft, xConnection.session);
@@ -311,6 +375,11 @@ export function LaunchForm() {
           <div>
             <strong>X verification</strong>
             <p>{xConnectionMessage(xConnection)}</p>
+            {xConnection.kind === "connected" ? (
+              <p className={`x-attestation x-attestation-${attestation.kind}`} role="status">
+                {attestationMessage(attestation, network.explorerUrl)}
+              </p>
+            ) : null}
           </div>
           <div className="x-connection-actions">
             <button
@@ -325,6 +394,22 @@ export function LaunchForm() {
                   ? "Connecting…"
                   : "Connect X"}
             </button>
+            {xConnection.kind === "connected" &&
+            attestation.kind !== "attested" &&
+            attestation.kind !== "unavailable" ? (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => void attestIdentity()}
+                disabled={attestation.kind === "signing" || attestation.kind === "writing"}
+              >
+                {attestation.kind === "signing"
+                  ? "Sign in wallet…"
+                  : attestation.kind === "writing"
+                    ? "Linking…"
+                    : "Link X to wallet"}
+              </button>
+            ) : null}
             {xConnection.kind === "connected" ? (
               <button className="button button-secondary" type="button" onClick={disconnectX}>
                 Disconnect
@@ -535,6 +620,61 @@ function readAsDataUrl(file: File): Promise<string> {
 
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+function attestationMessage(state: AttestationState, explorerUrl: string): React.ReactNode {
+  if (state.kind === "attested") {
+    return (
+      <>
+        X is linked to this wallet onchain. Your tokens show a verified creator badge.
+        {state.hash ? (
+          <>
+            {" "}
+            <a href={`${explorerUrl}/tx/${state.hash}`} target="_blank" rel="noreferrer">
+              View attestation
+            </a>
+          </>
+        ) : null}
+      </>
+    );
+  }
+  if (state.kind === "signing") return "Sign the message in your wallet. It is free and sends no transaction.";
+  if (state.kind === "writing") return "Writing the attestation onchain…";
+  if (state.kind === "unavailable") return "Identity attestation is not available right now. You can still launch.";
+  if (state.kind === "error") return state.message;
+  return "Next, link X to this wallet with a free signature. It gives your tokens a verified creator badge.";
+}
+
+async function identityRequest(
+  path: string,
+  session: string,
+  body: Readonly<Record<string, string>>,
+): Promise<{
+  ok: boolean;
+  status: number;
+  message: string | null;
+  data: Record<string, unknown> | null;
+}> {
+  const response = await fetch(`${apiUrl()}${path}`, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      authorization: `Bearer ${session}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    data?: Record<string, unknown>;
+    error?: { message?: string };
+  };
+  return {
+    ok: response.ok && payload.ok === true,
+    status: response.status,
+    message: payload.error?.message ?? null,
+    data: payload.data ?? null,
+  };
 }
 
 function xConnectionMessage(connection: XConnection): string {

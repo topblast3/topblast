@@ -81,6 +81,8 @@ contract DeployRobinhoodTestnet is Script {
         deployment.quoteRegistry = new TopBlastQuoteRegistry(deployer);
         deployment.protectionRegistry = new TopBlastProtectionPolicyRegistry(deployer);
         deployment.identityRegistry = new TopBlastIdentityRegistry(deployer);
+        address attester = vm.envOr("TOPBLAST_ATTESTER_ADDRESS", address(0));
+        if (attester != address(0)) deployment.identityRegistry.setAttester(attester);
 
         TopBlastFeeVault feeVaultImplementation = new TopBlastFeeVault();
         deployment.feeVault = TopBlastFeeVault(

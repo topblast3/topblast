@@ -8,6 +8,7 @@ import type { DependencyHealth, HealthProbe } from "./health-service.js";
 import { createBackendHandler } from "./http-handler.js";
 import { createLaunchCapabilityHandler } from "./launch-capabilities.js";
 import { createRobinhoodBackendServices } from "./runtime.js";
+import { createAttester } from "./x-attestation.js";
 
 const configuration = readConfiguration();
 const databasePool = new Pool({
@@ -49,6 +50,8 @@ const handleLaunchCapability = createLaunchCapabilityHandler({
   xClientSecret: xOAuthEnabled ? optionalEnvironment("X_CLIENT_SECRET") : null,
   xRedirectUri: xOAuthEnabled ? optionalEnvironment("X_REDIRECT_URI") : null,
   webBaseUrl: requiredEnvironment("TOPBLAST_WEB_URL"),
+  chainId: configuration.chainId,
+  attester: readAttester(),
 });
 
 const server = createServer((request, response) => {
@@ -133,6 +136,29 @@ async function probe(
       checkedAt: new Date(),
     };
   }
+}
+
+/**
+ * ATTESTER_V2 signer for X identity attestations. Both variables are optional; without
+ * them the attestation endpoints answer 503 and launches still work.
+ */
+function readAttester() {
+  const privateKey = optionalEnvironment("ATTESTER_PRIVATE_KEY");
+  const registry = optionalEnvironment("IDENTITY_REGISTRY_ADDRESS");
+  if (!privateKey || !registry) return null;
+  if (!/^0x[a-fA-F0-9]{64}$/u.test(privateKey)) throw new Error("ATTESTER_PRIVATE_KEY is invalid");
+  if (!/^0x[a-fA-F0-9]{40}$/u.test(registry))
+    throw new Error("IDENTITY_REGISTRY_ADDRESS must be an EVM address");
+  const attester = createAttester({
+    chainId: configuration.chainId,
+    rpcUrl: configuration.rpcUrl,
+    identityRegistry: registry as Address,
+    attesterPrivateKey: privateKey as `0x${string}`,
+  });
+  void attester.isConfiguredAttester().then((ok) => {
+    if (!ok) console.error("ATTESTER_PRIVATE_KEY is not the attester of IDENTITY_REGISTRY_ADDRESS");
+  });
+  return attester;
 }
 
 function readConfiguration() {

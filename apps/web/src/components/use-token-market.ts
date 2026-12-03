@@ -36,6 +36,8 @@ export interface CreatorFeeDeposit {
 export interface TokenMarket {
   readonly priceWei: bigint | null;
   readonly marketCapWei: bigint | null;
+  /** ETH raised by the curve, read from the contract (null until read). */
+  readonly nativeRaisedWei: bigint | null;
   /** Null while loading or when the history could not be read. */
   readonly holders: readonly HolderBalance[] | null;
   readonly creatorFees: {
@@ -48,6 +50,7 @@ export interface TokenMarket {
 const empty: TokenMarket = {
   priceWei: null,
   marketCapWei: null,
+  nativeRaisedWei: null,
   holders: null,
   creatorFees: null,
   historyError: null,
@@ -82,6 +85,7 @@ export function useTokenMarket(
             ...current,
             priceWei,
             marketCapWei: priceWei === null ? null : marketCapWei(priceWei),
+            nativeRaisedWei: raised,
           }));
         }
       } catch (error) {

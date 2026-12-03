@@ -57,6 +57,8 @@ interface WalletContextValue {
   readonly switchNetwork: () => Promise<void>;
   readonly sendTransaction: (transaction: WalletTransaction) => Promise<`0x${string}`>;
   readonly waitForTransaction: (hash: `0x${string}`) => Promise<void>;
+  /** EIP-191 personal_sign of a plain-text message; no transaction or gas. */
+  readonly signMessage: (account: `0x${string}`, message: string) => Promise<`0x${string}`>;
 }
 
 interface WalletTransaction {
@@ -326,6 +328,22 @@ export function WalletProvider({
     throw new Error("Transaction confirmation timed out. Check the explorer before retrying.");
   }, []);
 
+  const signMessage = useCallback(async (account: `0x${string}`, message: string) => {
+    const provider = providerRef.current;
+    if (provider === null) throw new Error("Connect a wallet first.");
+    const hexMessage = `0x${Array.from(new TextEncoder().encode(message), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("")}`;
+    const result = await provider.request({
+      method: "personal_sign",
+      params: [hexMessage, account],
+    });
+    if (typeof result !== "string" || !/^0x[a-fA-F0-9]+$/u.test(result)) {
+      throw new Error("Wallet returned an invalid signature.");
+    }
+    return result as `0x${string}`;
+  }, []);
+
   const value = useMemo(
     () => ({
       state,
@@ -336,6 +354,7 @@ export function WalletProvider({
       switchNetwork,
       sendTransaction,
       waitForTransaction,
+      signMessage,
     }),
     [
       availableConnectors,
@@ -343,6 +362,7 @@ export function WalletProvider({
       connector,
       disconnect,
       sendTransaction,
+      signMessage,
       state,
       switchNetwork,
       waitForTransaction,

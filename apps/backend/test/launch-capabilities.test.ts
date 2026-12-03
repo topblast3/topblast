@@ -10,6 +10,8 @@ test("X connection fails closed when Topblast OAuth credentials are absent", asy
     xClientSecret: null,
     xRedirectUri: null,
     webBaseUrl: "https://topblast.example",
+    chainId: 46_630,
+    attester: null,
   });
   const response = await handler(
     new Request("https://api.topblast.example/v1/auth/x/start", {
@@ -38,6 +40,8 @@ test("metadata upload fails closed when Pinata is absent", async () => {
     xClientSecret: "secret",
     xRedirectUri: "https://api.topblast.example/v1/auth/x/callback",
     webBaseUrl: "https://topblast.example",
+    chainId: 46_630,
+    attester: null,
   });
   const response = await handler(
     new Request("https://api.topblast.example/v1/metadata", { method: "POST" }),

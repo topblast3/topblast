@@ -98,6 +98,36 @@ contract TopBlastConfigurationTest is Test {
         assertEq(chainConfig.owner(), NEXT_OWNER);
     }
 
+    function testAttesterWritesAttestationsAndOnlyOwnerChoosesIt() external {
+        address attester = address(0xA77E);
+
+        vm.prank(attester);
+        vm.expectRevert(TopBlastIdentityRegistry.NotAttester.selector);
+        identities.setAttestation(address(this), keccak256("x:1"), 0);
+
+        vm.prank(attester);
+        vm.expectRevert();
+        identities.setAttester(attester);
+
+        vm.prank(OWNER);
+        identities.setAttester(attester);
+        assertEq(identities.attester(), attester);
+
+        vm.prank(attester);
+        identities.setAttestation(address(this), keccak256("x:1"), 0);
+        assertTrue(identities.hasValidAttestation(address(this)));
+
+        vm.prank(attester);
+        identities.revokeAttestation(address(this));
+        assertFalse(identities.hasValidAttestation(address(this)));
+
+        vm.prank(OWNER);
+        identities.setAttester(address(0));
+        vm.prank(attester);
+        vm.expectRevert(TopBlastIdentityRegistry.NotAttester.selector);
+        identities.setAttestation(address(this), keccak256("x:1"), 0);
+    }
+
     function _mainnetConfig() private pure returns (LaunchConfig memory) {
         return LaunchConfig({
             graduationThresholdNative: 0.62 ether,

@@ -12,7 +12,10 @@ const routes = [
   { method: "GET", pattern: /^\/v1\/market\/(?:overview|trades)$/u },
   { method: "GET", pattern: /^\/v1\/feed$/u },
   { method: "POST", pattern: /^\/v1\/quotes$/u },
-  { method: "POST", pattern: /^\/v1\/(?:auth\/x\/start|metadata)$/u },
+  {
+    method: "POST",
+    pattern: /^\/v1\/(?:auth\/x\/start|auth\/x\/attestation(?:\/challenge)?|metadata)$/u,
+  },
 ];
 
 export function createGateway(options) {

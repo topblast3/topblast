@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { keccak256 } from "viem";
+import { keccak256, type Address, type Hex } from "viem";
+
+import { type AttestationChallenge, type Attester, createChallenge } from "./x-attestation.js";
 
 interface XRequest {
   readonly verifier: string;
@@ -12,6 +14,8 @@ interface XSession {
   readonly handle: string;
   readonly userId: string;
   readonly expiresAt: number;
+  /** Pending wallet-signature challenge; single use. */
+  readonly challenge?: AttestationChallenge;
 }
 
 export interface LaunchCapabilityConfiguration {
@@ -20,6 +24,9 @@ export interface LaunchCapabilityConfiguration {
   readonly xClientSecret: string | null;
   readonly xRedirectUri: string | null;
   readonly webBaseUrl: string;
+  readonly chainId: number;
+  /** Null when ATTESTER_PRIVATE_KEY or IDENTITY_REGISTRY_ADDRESS is not set. */
+  readonly attester: Attester | null;
 }
 
 export function createLaunchCapabilityHandler(configuration: LaunchCapabilityConfiguration) {
@@ -38,6 +45,12 @@ export function createLaunchCapabilityHandler(configuration: LaunchCapabilityCon
     }
     if (request.method === "POST" && url.pathname === "/v1/metadata") {
       return uploadMetadata(request, configuration, sessions);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/auth/x/attestation/challenge") {
+      return attestationChallenge(request, configuration, sessions);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/auth/x/attestation") {
+      return submitAttestation(request, configuration, sessions);
     }
     return null;
   };
@@ -124,6 +137,91 @@ async function uploadMetadata(
     ok: true,
     data: { uri: `ipfs://${metadataCid}`, imageHash: keccak256(bytes) },
   });
+}
+
+/**
+ * Step 1 of the X identity attestation: returns the message the creator's wallet
+ * signs. Requires the X OAuth session, so the X account is already proven.
+ */
+async function attestationChallenge(
+  request: Request,
+  configuration: LaunchCapabilityConfiguration,
+  sessions: Map<string, XSession>,
+) {
+  if (!configuration.attester) return json(503, apiError("Identity attestation is not configured."));
+  const key = sessionKey(request);
+  const session = bearerSession(request, sessions);
+  if (!key || !session) return json(401, apiError("Connect X before verifying your identity."));
+  const body = asRecord(await request.json().catch(() => null));
+  const account = walletAddress(body.account);
+  if (!account) return json(400, apiError("A valid wallet address is required."));
+  const challenge = createChallenge(session.handle, account, configuration.chainId, token(16));
+  sessions.set(key, { ...session, challenge });
+  return json(200, { ok: true, data: { message: challenge.message } });
+}
+
+/**
+ * Step 2: checks the wallet signature over the challenge, then the ATTESTER_V2 key
+ * writes the attestation to TopBlastIdentityRegistry. The indexer picks it up from
+ * the AttestationUpdated event and the creator badge turns verified.
+ */
+async function submitAttestation(
+  request: Request,
+  configuration: LaunchCapabilityConfiguration,
+  sessions: Map<string, XSession>,
+) {
+  const attester = configuration.attester;
+  if (!attester) return json(503, apiError("Identity attestation is not configured."));
+  const key = sessionKey(request);
+  const session = bearerSession(request, sessions);
+  if (!key || !session) return json(401, apiError("Connect X before verifying your identity."));
+  const body = asRecord(await request.json().catch(() => null));
+  const account = walletAddress(body.account);
+  const signature =
+    typeof body.signature === "string" && /^0x[a-fA-F0-9]+$/u.test(body.signature)
+      ? (body.signature as Hex)
+      : null;
+  const challenge = session.challenge;
+  // The challenge is single use, whatever the outcome.
+  sessions.set(key, { handle: session.handle, userId: session.userId, expiresAt: session.expiresAt });
+  if (
+    !account ||
+    !signature ||
+    !challenge ||
+    challenge.expiresAt < Date.now() ||
+    challenge.account.toLowerCase() !== account.toLowerCase()
+  ) {
+    return json(400, apiError("The identity request expired. Please try again."));
+  }
+  if (!(await attester.verifySignature(account, challenge.message, signature))) {
+    return json(400, apiError("The wallet signature does not match this wallet."));
+  }
+  try {
+    const outcome = await attester.attest(account, session.userId);
+    return json(200, { ok: true, data: { ...outcome, xHandle: session.handle } });
+  } catch (error) {
+    console.error("Topblast identity attestation failed", {
+      account,
+      message: error instanceof Error ? error.message : "unknown error",
+    });
+    return json(502, {
+      ok: false,
+      error: {
+        code: "attestation-failed",
+        message: "The identity attestation could not be written onchain. Please try again.",
+        retryable: true,
+        details: [],
+      },
+    });
+  }
+}
+
+function walletAddress(value: unknown): Address | null {
+  return typeof value === "string" && /^0x[a-fA-F0-9]{40}$/u.test(value) ? (value as Address) : null;
+}
+
+function sessionKey(request: Request) {
+  return request.headers.get("authorization")?.match(/^Bearer (.+)$/u)?.[1] ?? null;
 }
 
 async function exchangeXCode(

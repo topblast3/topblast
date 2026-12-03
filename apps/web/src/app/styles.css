@@ -1661,6 +1661,20 @@ a.token-card:hover {
 .x-connection .button {
   flex: 0 0 auto;
 }
+.x-connection .x-attestation {
+  margin-top: 6px;
+  color: var(--ink);
+}
+.x-connection .x-attestation-attested {
+  color: var(--success);
+}
+.x-connection .x-attestation-error {
+  color: var(--danger);
+}
+.x-connection .x-attestation a {
+  color: inherit;
+  text-decoration: underline;
+}
 .x-connection-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2414,6 +2428,11 @@ a.token-card:hover {
   pointer-events: none;
   z-index: 3;
   animation: gm-gain 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.gm-gain-down {
+  color: var(--ink);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .gm-burst {
   position: absolute;

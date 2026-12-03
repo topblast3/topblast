@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { failed, loading, type AsyncState } from "../async-state";
 import {
   formatNativeWei,
+  graduationProgress,
   manualGraduationFallback,
   presentTokenDetail,
   type TokenDetail as TokenDetailData,
@@ -121,11 +122,13 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
             explorerUrl={network.explorerUrl}
             refreshKey={marketRefresh}
           >
-            <GraduationPanel
-              token={token}
-              progressPercent={progressPercent}
-              onGraduated={refreshAfterTrade}
-            />
+            {(market) => (
+              <GraduationPanel
+                token={liveToken(token, market)}
+                progressPercent={liveProgress(token, market, progressPercent)}
+                onGraduated={refreshAfterTrade}
+              />
+            )}
           </TokenMetricsAndActivity>
         </div>
         <TradePanel token={token} onTradeConfirmed={refreshAfterTrade} />
@@ -161,6 +164,22 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
   );
 }
 
+/**
+ * The curve's ETH raised read straight from the contract right after each trade.
+ * The indexed value can lag a few seconds behind, which made the bar briefly jump to
+ * an older value (for example up after a sell); the onchain value is always current.
+ * After graduation the curve resets its raised amount, so the indexed value is kept.
+ */
+function liveToken(token: TokenDetailData, market: TokenMarket): TokenDetailData {
+  if (market.nativeRaisedWei === null || token.lifecycle === "graduated") return token;
+  return { ...token, nativeRaised: market.nativeRaisedWei.toString() };
+}
+
+function liveProgress(token: TokenDetailData, market: TokenMarket, indexed: number): number {
+  const live = liveToken(token, market);
+  return live === token ? indexed : graduationProgress(live);
+}
+
 function TokenMetricsAndActivity({
   token,
   rpcUrl,
@@ -172,7 +191,7 @@ function TokenMetricsAndActivity({
   rpcUrl: string;
   explorerUrl: string;
   refreshKey: number;
-  children: React.ReactNode;
+  children: (market: TokenMarket) => React.ReactNode;
 }>) {
   const market = useTokenMarket(token, rpcUrl, refreshKey);
   const trades = useTokenTrades(token, refreshKey);
@@ -185,7 +204,7 @@ function TokenMetricsAndActivity({
         loading={trades.status === "loading" || trades.status === "idle"}
         currentMarketCap={currentMarketCap}
       />
-      {children}
+      {children(market)}
       <ActivityPanel token={token} market={market} explorerUrl={explorerUrl} trades={trades} />
     </>
   );
@@ -207,7 +226,10 @@ function TokenMetrics({
         label="Market cap"
         value={market.marketCapWei === null ? "" : formatMarketCap(market.marketCapWei, ethUsd)}
       />
-      <Metric label="Raised" value={`${formatNativeWei(token.nativeRaised)} ETH`} />
+      <Metric
+        label="Raised"
+        value={`${formatNativeWei(liveToken(token, market).nativeRaised)} ETH`}
+      />
       <Metric
         label="Holders"
         value={market.holders === null ? (market.historyError ? "—" : "…") : market.holders.length.toLocaleString("en-US")}

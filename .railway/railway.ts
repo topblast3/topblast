@@ -41,6 +41,8 @@ export default defineRailway(() => {
       X_CLIENT_ID: preserve(),
       X_CLIENT_SECRET: preserve(),
       X_REDIRECT_URI: preserve(),
+      ATTESTER_PRIVATE_KEY: preserve(),
+      IDENTITY_REGISTRY_ADDRESS: preserve(),
       TOPBLAST_HOOK_ADDRESS: "0x83634A610c43151159574d94b00D4b4FB965A0CC",
       TOPBLAST_V4_POOL_MANAGER: "0x8366a39cC670B4001a1121B8F6A443A643e40951",
       TOPBLAST_V4_POSITION_MANAGER: "0x58daec3116aae6D93017bAAea7749052E8a04fA7",
@@ -139,6 +141,7 @@ export default defineRailway(() => {
       TOPBLAST_CHAIN_ID: "46630",
       TOPBLAST_RPC_URL: preserve(),
       TOPBLAST_FACTORY_ADDRESS: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
+      TOPBLAST_IDENTITY_REGISTRY_ADDRESS: preserve(),
     },
   });
 

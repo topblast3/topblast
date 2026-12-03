@@ -63,11 +63,26 @@ export function GraduationMeter({
     const firstRender = previous.current === null;
     previous.current = target;
     const frame = window.requestAnimationFrame(() => setShown(target));
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || target <= from) {
-      return () => window.cancelAnimationFrame(frame);
-    }
-
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timers: number[] = [];
+    const showChange = (amount: number) => {
+      const id = nextId++;
+      setGain({ id, amount });
+      timers.push(
+        window.setTimeout(() => setGain((current) => (current?.id === id ? null : current)), 2_400),
+      );
+    };
+
+    // A sell lowers the bar: show it plainly, without any celebration.
+    if (target < from) {
+      if (!firstRender && !reduced && from - target >= 0.01) showChange(target - from);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        for (const timer of timers) window.clearTimeout(timer);
+      };
+    }
+    if (reduced || target === from) return () => window.cancelAnimationFrame(frame);
+
     const addBurst = (left: number, big: boolean, delay: number) => {
       timers.push(
         window.setTimeout(() => {
@@ -93,9 +108,7 @@ export function GraduationMeter({
     // Every later move (a trade) also sparks at the head and shows the gain.
     if (!firstRender) {
       addBurst(target, false, fillMs - 200);
-      const id = nextId++;
-      setGain({ id, amount: target - from });
-      timers.push(window.setTimeout(() => setGain((current) => (current?.id === id ? null : current)), 2_400));
+      showChange(target - from);
     }
 
     return () => {
@@ -133,8 +146,17 @@ export function GraduationMeter({
           <span className="gm-ripple gm-ripple-late" />
         </span>
         {gain ? (
-          <span className="gm-gain" key={gain.id} style={{ left: `${shown}%` }} aria-hidden="true">
-            +{gain.amount < 0.1 ? gain.amount.toFixed(2) : gain.amount.toFixed(1)}%
+          <span
+            className={`gm-gain${gain.amount < 0 ? " gm-gain-down" : ""}`}
+            key={gain.id}
+            style={{ left: `${shown}%` }}
+            aria-hidden="true"
+          >
+            {gain.amount < 0 ? "−" : "+"}
+            {Math.abs(gain.amount) < 0.1
+              ? Math.abs(gain.amount).toFixed(2)
+              : Math.abs(gain.amount).toFixed(1)}
+            % {gain.amount < 0 ? "sell" : ""}
           </span>
         ) : null}
         {bursts.map((burst) => (

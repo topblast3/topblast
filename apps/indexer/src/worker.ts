@@ -5,6 +5,7 @@ import pg from "pg";
 import { createPublicClient, http, type Address } from "viem";
 
 import { indexCurveLog, type RpcLog, type WorkerContext } from "./worker-events.js";
+import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
 
 const chainId = 46_630;
@@ -16,6 +17,10 @@ const environment = process.argv[2]
   : runtimeEnvironment();
 const rpcUrl = required("TOPBLAST_RPC_URL");
 const factory = address(required("TOPBLAST_FACTORY_ADDRESS"));
+// Optional: creator attestations are indexed once the identity registry is configured.
+const identityRegistry = environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS?.trim()
+  ? address(environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS.trim())
+  : null;
 const pool = new pg.Pool({
   connectionString: required("DATABASE_URL"),
   max: Number(environment.INDEXER_DATABASE_POOL_MAX || "5"),
@@ -66,9 +71,12 @@ async function nextBlock(): Promise<bigint> {
 }
 
 async function indexRange(fromBlock: bigint, toBlock: bigint) {
-  const [launchLogs, finalBlock] = await Promise.all([
+  const [launchLogs, finalBlock, identityLogs] = await Promise.all([
     rpc.getLogs({ address: factory, fromBlock, toBlock }),
     rpc.getBlock({ blockNumber: toBlock }),
+    identityRegistry === null
+      ? Promise.resolve([])
+      : rpc.getLogs({ address: identityRegistry, fromBlock, toBlock }),
   ]);
   const curveLogs = await fetchCurveLogs(launchLogs, fromBlock, toBlock);
   const client = await pool.connect();
@@ -77,6 +85,7 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
     await client.query("begin");
     for (const log of launchLogs) await indexLaunchLog(client, log, workerContext);
     for (const log of curveLogs) await indexCurveLog(client, log, workerContext);
+    for (const log of identityLogs) await indexIdentityLog(client, log, workerContext);
     await persistBlockCheckpoint(client, toBlock, finalBlock);
     await client.query("commit");
   } catch (error) {
