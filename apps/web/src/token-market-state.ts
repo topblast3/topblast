@@ -1,3 +1,5 @@
+import { subscriptUnits } from "./number-format";
+
 /** Fixed supply of every Topblast token (TopBlastConstants.TOTAL_SUPPLY), in wei units. */
 export const tokenTotalSupply = 1_000_000_000n * 10n ** 18n;
 
@@ -65,24 +67,12 @@ export function formatUsdCompact(usd: number): string {
   return usd >= 10 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`;
 }
 
-const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉";
-
 /**
- * Compact ETH price for very small values, the way token screeners show them:
- * zeros after the decimal point are counted in a subscript, so
- * 0.00000000008025 ETH becomes 0.0₁₀8025 ETH. Values from 0.0001 up use formatEth.
+ * ETH price; very small values use the subscript form from formatEth, so
+ * 0.00000000008025 ETH becomes 0.0₁₀8025 ETH.
  */
 export function formatEthPrice(wei: bigint): string {
-  if (wei <= 0n) return "0 ETH";
-  if (wei >= 10n ** 14n) return formatEth(wei);
-  const fraction = wei.toString().padStart(18, "0");
-  const zeros = fraction.search(/[1-9]/u);
-  const digits = fraction.slice(zeros, zeros + 4).replace(/0+$/u, "") || "0";
-  const count = String(zeros)
-    .split("")
-    .map((digit) => subscriptDigits[Number(digit)])
-    .join("");
-  return `0.0${count}${digits} ETH`;
+  return formatEth(wei);
 }
 
 /** Full decimal ETH value, for tooltips and copying. */
@@ -99,7 +89,9 @@ export function formatEth(wei: bigint): string {
   const whole = value / 10n ** 18n;
   const fraction = (value % 10n ** 18n).toString().padStart(18, "0");
   let text: string;
-  if (whole >= 1_000n) text = whole.toLocaleString("en-US");
+  const tiny = whole === 0n ? subscriptUnits(value) : null;
+  if (tiny !== null) text = tiny;
+  else if (whole >= 1_000n) text = whole.toLocaleString("en-US");
   else if (whole > 0n) text = `${whole}.${fraction.slice(0, 4)}`.replace(/\.?0+$/u, "");
   else {
     const firstDigit = fraction.search(/[1-9]/u);
@@ -148,6 +140,7 @@ export function holderBalances(
 /** Share of the fixed supply, as a percentage with two decimals. */
 export function supplyShare(balance: bigint): string {
   const basisPoints = (balance * 10_000n) / tokenTotalSupply;
+  if (basisPoints === 0n && balance > 0n) return "<0.01%";
   return `${(Number(basisPoints) / 100).toFixed(2)}%`;
 }
 

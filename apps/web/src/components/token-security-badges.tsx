@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { Hint } from "./hint";
 import { useNetwork } from "./network-provider";
 
 interface SecurityView {
@@ -70,9 +71,9 @@ export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }
         href={`${network.explorerUrl}/address/${security.token}`}
         target="_blank"
         rel="noreferrer"
-        title="Factory-launched token uses fixed non-upgradeable bytecode"
       >
         Non-upgradeable token
+        <Hint text="The token contract is fixed bytecode deployed by the Topblast factory: no proxy and no owner. Nobody can change its code, mint more tokens, pause transfers or blacklist wallets. Click the badge to see it on the explorer." />
       </a>
       {security.lpDisposition === "burned" && security.lpTransactionHash ? (
         <a
@@ -80,13 +81,14 @@ export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }
           href={`${network.explorerUrl}/tx/${security.lpTransactionHash}`}
           target="_blank"
           rel="noreferrer"
-          title="Indexed PositionBurned event"
         >
           LP burned
+          <Hint text="At graduation the Uniswap v4 liquidity position was burned (sent to the dead address), so liquidity can never be withdrawn. Click the badge to see the burn transaction." />
         </a>
       ) : (
-        <span className="security-badge" title="No LP burn event is indexed for this token yet">
+        <span className="security-badge">
           LP burn pending
+          <Hint text="Liquidity is still held by the bonding curve. When the token graduates, the Uniswap v4 liquidity position is burned automatically and this badge changes to LP burned. Nothing is wrong: it just has not graduated yet." />
         </span>
       )}
     </span>

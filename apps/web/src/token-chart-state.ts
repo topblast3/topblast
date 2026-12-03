@@ -92,7 +92,7 @@ export function formatTinyNumber(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
   if (abs >= 1) return `${sign}${abs.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
-  if (abs >= 0.001) return `${sign}${abs.toPrecision(3)}`;
+  if (abs >= 0.0001) return `${sign}${abs.toPrecision(3)}`;
   // Zeros between the decimal point and the first significant digit.
   const zeros = Math.ceil(-Math.log10(abs)) - 1;
   const digits = Math.round(abs * 10 ** (zeros + 3)).toString().slice(0, 3).replace(/0+$/u, "");

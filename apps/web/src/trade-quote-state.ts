@@ -1,3 +1,5 @@
+import { subscriptUnits } from "./number-format";
+
 export interface TradeQuote {
   readonly amountIn: string;
   readonly amountOut: string;
@@ -27,6 +29,8 @@ export function parseDecimalUnits(value: string, decimals = 18): bigint | null {
 export function formatDecimalUnits(value: string, decimals = 18, visibleDecimals = 6): string {
   if (!/^[0-9]+$/u.test(value) || visibleDecimals < 0 || visibleDecimals > decimals) return "—";
   const units = BigInt(value);
+  const tiny = subscriptUnits(units, decimals);
+  if (tiny !== null) return tiny;
   const divisor = 10n ** BigInt(decimals);
   const whole = units / divisor;
   const fraction = (units % divisor)

@@ -1,4 +1,5 @@
 import type { AsyncState } from "./async-state";
+import { subscriptUnits } from "./number-format";
 
 export interface TokenDetail {
   readonly chainId: 4_663 | 46_630;
@@ -76,6 +77,8 @@ export function graduationProgress(token: TokenDetail): number {
 export function formatNativeWei(value: string): string {
   const amount = safeBigInt(value);
   if (amount === null) return "—";
+  const tiny = subscriptUnits(amount);
+  if (tiny !== null) return tiny;
 
   const whole = amount / 10n ** 18n;
   const fraction = (amount % 10n ** 18n).toString().padStart(18, "0").slice(0, 6);

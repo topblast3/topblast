@@ -23,6 +23,7 @@ import {
 import { shortAccount } from "../wallet-state";
 import { AnimatedPercent, GraduationMeter } from "./graduation-meter";
 import { PriceChart } from "./price-chart";
+import { ProtectionBadge } from "./protection-badge";
 import { TokenLinks, useTokenMetadata } from "./token-links";
 import { CopyAddress } from "./copy-address";
 import { useEthUsd } from "./use-eth-usd";
@@ -146,6 +147,7 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
             {lifecycleLabel(token.lifecycle)}
           </span>
           <CreatorIdentityBadge creator={token.creator} />
+          <ProtectionBadge curve={token.curve} />
           <TokenSecurityBadges token={token.address} />
         </div>
         {metadata?.description ? <p className="token-description">{metadata.description}</p> : null}

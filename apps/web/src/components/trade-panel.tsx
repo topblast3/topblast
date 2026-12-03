@@ -24,6 +24,13 @@ import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
 import { TradeReviewDialog } from "./trade-review-dialog";
 import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
+import {
+  formatBps,
+  formatCountdown,
+  type ProtectionStatus,
+  useLaunchProtection,
+  useProtectionStatus,
+} from "./use-launch-protection";
 import { useTradeBalances } from "./use-trade-balances";
 import { useWallet } from "./wallet-provider";
 
@@ -75,6 +82,7 @@ export function TradePanel({
     walletReady && wallet.status === "connected" ? wallet.snapshot.account : null,
     balanceRefresh,
   );
+  const protectionStatus = useProtectionStatus(useLaunchProtection(token.curve, network.rpcUrl));
   const inputBalance = side === "buy" ? balances.eth : balances.token;
   const outputBalance = side === "buy" ? balances.token : balances.eth;
   const insufficient =
@@ -360,7 +368,7 @@ export function TradePanel({
       <div className="quote-summary" aria-live="polite">
         <QuoteRow label="Protocol fee" value={feeValue(quoteState, "protocolFee")} />
         <QuoteRow label="Creator fee" value={feeValue(quoteState, "creatorFee")} />
-        <QuoteRow label="Launch protection" value={protectionValue(quoteState)} />
+        <QuoteRow label="Launch protection" value={protectionValue(quoteState, protectionStatus)} />
         <QuoteRow
           label="Route"
           value={
@@ -529,11 +537,15 @@ function feeValue(state: QuoteState, field: "protocolFee" | "creatorFee"): strin
   return `${formatDecimalUnits(state.quote[field])} ETH`;
 }
 
-function protectionValue(state: QuoteState): string {
-  if (state.kind !== "content") return "—";
-  return state.quote.protectionTax === "0"
-    ? "Not active"
-    : `${formatDecimalUnits(state.quote.protectionTax)} ETH`;
+function protectionValue(state: QuoteState, status: ProtectionStatus | null): string {
+  if (state.kind === "content" && state.quote.protectionTax !== "0") {
+    return `${formatDecimalUnits(state.quote.protectionTax)} ETH`;
+  }
+  if (status === null) return "—";
+  if (!status.active) return "Ended";
+  return status.taxBps > 0
+    ? `Tax ${formatBps(status.taxBps)} · ${formatCountdown(status.secondsLeft)}`
+    : `Max wallet · ${formatCountdown(status.secondsLeft)}`;
 }
 
 function tradeButtonLabel(

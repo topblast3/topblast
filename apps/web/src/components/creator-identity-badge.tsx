@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { Hint } from "./hint";
 import { useNetwork } from "./network-provider";
 
 type IdentityReason = "active" | "not-attested" | "revoked" | "expired";
@@ -71,20 +72,20 @@ export function CreatorIdentityBadge({ creator }: Readonly<{ creator: `0x${strin
   const { identity } = state;
   if (identity.status === "verified") {
     return (
-      <span
-        className="identity-badge identity-verified"
-        title={identity.expiresAt ? `Valid until ${formatDate(identity.expiresAt)}` : "No expiry"}
-      >
+      <span className="identity-badge identity-verified">
         Creator verified
+        <Hint
+          text={`The creator's wallet has an active identity attestation on this network. ${
+            identity.expiresAt ? `Valid until ${formatDate(identity.expiresAt)}.` : "It does not expire."
+          }`}
+        />
       </span>
     );
   }
   return (
-    <span
-      className="identity-badge identity-unverified"
-      title={identityExplanation(identity.reason)}
-    >
+    <span className="identity-badge identity-unverified">
       {identityLabel(identity.reason)}
+      <Hint text={identityExplanation(identity.reason)} tone="warn" />
     </span>
   );
 }
@@ -101,9 +102,13 @@ function identityLabel(reason: IdentityReason): string {
 }
 
 function identityExplanation(reason: IdentityReason): string {
-  if (reason === "expired") return "The creator's identity attestation is no longer valid.";
-  if (reason === "revoked") return "The creator's identity attestation was revoked.";
-  return "No active creator identity attestation is indexed for this network.";
+  if (reason === "expired") {
+    return "The creator's identity attestation has expired, so the creator is treated as anonymous again.";
+  }
+  if (reason === "revoked") {
+    return "The creator's identity attestation was revoked by the attester. Treat the creator as anonymous.";
+  }
+  return "The creator has not linked a verified identity (an attestation) to this wallet on this network, so the creator is anonymous. That is common and not a red flag by itself, but there is no identity to hold accountable.";
 }
 
 function formatDate(value: string): string {
