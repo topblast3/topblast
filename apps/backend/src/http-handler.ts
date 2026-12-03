@@ -68,7 +68,14 @@ async function dispatch(
     const limit = parseLimit(url.searchParams.get("limit"));
     if (!chainId.ok) return invalidResponse(chainId.message, requestId);
     if (!limit.ok) return invalidResponse(limit.message, requestId);
-    return resultResponse(await services.market.recentTrades(chainId.value, limit.value), requestId);
+    const token = url.searchParams.get("token");
+    if (token !== null && !/^0x[a-fA-F0-9]{40}$/u.test(token)) {
+      return invalidResponse("Token must be a 20-byte hexadecimal address", requestId);
+    }
+    return resultResponse(
+      await services.market.recentTrades(chainId.value, limit.value, token as Address | null),
+      requestId,
+    );
   }
   const tokenRoute = parseTokenRoute(url.pathname);
   if (request.method === "GET" && tokenRoute !== null) {

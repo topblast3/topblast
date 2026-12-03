@@ -12,6 +12,7 @@ import type { TokenDetail } from "../token-detail-state";
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
 import { TradeReviewDialog } from "./trade-review-dialog";
+import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
 import { useWallet } from "./wallet-provider";
 
 interface QuoteResponse {
@@ -42,6 +43,7 @@ export function TradePanel({
 }: Readonly<{ token: TokenDetail; onTradeConfirmed?: () => void }>) {
   const { network } = useNetwork();
   const walletConnection = useWallet();
+  const { showTransactionResult } = useTransactionResult();
   const wallet = walletConnection.state;
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
@@ -121,6 +123,8 @@ export function TradePanel({
       minimumOut: BigInt(quoteState.quote.limits.minimumOut),
     } as const;
 
+    const action = side === "buy" ? "Buy" : "Sell";
+    let submittedHash: `0x${string}` | null = null;
     try {
       if (side === "sell") {
         setTransaction({ kind: "approval" });
@@ -129,7 +133,9 @@ export function TradePanel({
           from: wallet.snapshot.account,
           ...approval,
         });
+        submittedHash = approvalHash;
         await walletConnection.waitForTransaction(approvalHash);
+        submittedHash = null;
       }
 
       setTransaction({ kind: "signing" });
@@ -138,13 +144,22 @@ export function TradePanel({
         from: wallet.snapshot.account,
         ...encoded,
       });
+      submittedHash = hash;
       setTransaction({ kind: "confirming", hash });
       await walletConnection.waitForTransaction(hash);
       setTransaction({ kind: "confirmed", hash });
       setReviewOpen(false);
+      showTransactionResult({ status: "success", title: `${action} confirmed`, hash });
       onTradeConfirmed?.();
     } catch (error) {
       setTransaction({ kind: "error", message: transactionError(error) });
+      setReviewOpen(false);
+      showTransactionResult({
+        status: "failed",
+        title: `${action} failed`,
+        hash: submittedHash,
+        message: transactionFailureMessage(error, transactionError(error)),
+      });
     }
   }
 

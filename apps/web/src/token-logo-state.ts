@@ -89,3 +89,16 @@ export function isBlockedAddress(address: string): boolean {
     ip.startsWith("2001:db8:")
   );
 }
+
+/** Returns the CID of an `ipfs://<cid>` URI, or null for anything else. */
+export function ipfsCid(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^ipfs:\/\/(?:ipfs\/)?([A-Za-z0-9]{46,100})$/u.exec(value.trim());
+  return match?.[1] ?? null;
+}
+
+/** Browser URL of a token's logo, served from its onchain metadata by this site. */
+export function tokenLogoSrc(metadataUri: string | null | undefined): string | null {
+  const cid = ipfsCid(metadataUri);
+  return cid === null ? null : `/api/token-image/${cid}`;
+}

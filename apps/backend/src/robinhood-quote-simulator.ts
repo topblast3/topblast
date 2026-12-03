@@ -19,6 +19,7 @@ export interface ContractReadClient {
 interface ProtectionLimits {
   readonly transactionLimit: bigint;
   readonly remainingWalletAllowance: bigint;
+  readonly endsAt: number;
 }
 
 export class RobinhoodQuoteSimulator implements QuoteSimulator {
@@ -32,7 +33,10 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
       const route = await this.routes.resolve(request.chainId, request.token);
       if (!route) return unavailable("route-not-found", "No trade route exists for this token");
       if (!route.executable) {
-        return unavailable("route-unavailable", route.unavailableReason ?? "Trade route is unavailable");
+        return unavailable(
+          "route-unavailable",
+          route.unavailableReason ?? "Trade route is unavailable",
+        );
       }
       if (route.venue !== "curve") {
         return unavailable(
@@ -61,12 +65,14 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
       functionName: "quoteBuy",
       args: [request.amountIn],
     });
-    const [amountOut, protocolFee, creatorFee, protectionTax, acceptedGross] =
-      bigintTuple5(rawQuote, "buy quote");
+    const [amountOut, protocolFee, creatorFee, protectionTax, acceptedGross] = bigintTuple5(
+      rawQuote,
+      "buy quote",
+    );
     const protection = await this.protectionLimits(route, request.recipient);
-    const protectionRevert =
-      protection !== null &&
-      (amountOut > protection.transactionLimit || amountOut > protection.remainingWalletAllowance);
+    const overTransaction = protection !== null && amountOut > protection.transactionLimit;
+    const overWallet = protection !== null && amountOut > protection.remainingWalletAllowance;
+    const protectionRevert = overTransaction || overWallet;
 
     return success({
       amountIn: acceptedGross,
@@ -80,7 +86,10 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
         remainingWalletAllowance: protection?.remainingWalletAllowance ?? null,
       },
       willRevert: protectionRevert,
-      revertReason: protectionRevert ? "Purchase exceeds the active protection limit" : null,
+      revertReason:
+        protection === null || !protectionRevert
+          ? null
+          : protectionMessage(protection, overTransaction ? "transaction" : "wallet"),
     });
   }
 
@@ -117,8 +126,23 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
       abi: curveAbi,
       functionName: "protection",
     });
-    const { transactionBps, addressBps } = protectionConfiguration(rawProtection);
-    if (transactionBps === 0n || addressBps === 0n) return null;
+    const { policyId, windowSeconds, transactionBps, addressBps } =
+      protectionConfiguration(rawProtection);
+    // Mirrors TopBlastCurve._enforcePurchaseLimits: limits apply only while a policy is set
+    // and the protection window after launch is still open.
+    if (/^0x0*$/u.test(policyId) || transactionBps === 0n || addressBps === 0n) return null;
+    const launchedAt = Number(
+      singleBigint(
+        await this.client.readContract({
+          address: route.curve,
+          abi: curveAbi,
+          functionName: "launchedAt",
+        }),
+        "launch time",
+      ),
+    );
+    const endsAt = launchedAt + windowSeconds;
+    if (Math.floor(Date.now() / 1_000) >= endsAt) return null;
 
     const [token, purchased] = await Promise.all([
       this.client.readContract({
@@ -145,7 +169,9 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
     const addressLimit = (totalSupply * addressBps) / 10_000n;
     return {
       transactionLimit: (totalSupply * transactionBps) / 10_000n,
-      remainingWalletAllowance: addressLimit > purchasedAmount ? addressLimit - purchasedAmount : 0n,
+      remainingWalletAllowance:
+        addressLimit > purchasedAmount ? addressLimit - purchasedAmount : 0n,
+      endsAt,
     };
   }
 }
@@ -163,7 +189,11 @@ function minimumOut(amount: bigint, slippageBps: number): bigint {
 }
 
 function bigintTuple(value: unknown, length: number, label: string): readonly bigint[] {
-  if (!Array.isArray(value) || value.length !== length || value.some((item) => typeof item !== "bigint")) {
+  if (
+    !Array.isArray(value) ||
+    value.length !== length ||
+    value.some((item) => typeof item !== "bigint")
+  ) {
     throw new Error(`RPC returned an invalid ${label}`);
   }
   return value as readonly bigint[];
@@ -180,7 +210,19 @@ function bigintTuple5(
   return bigintTuple(value, 5, label) as [bigint, bigint, bigint, bigint, bigint];
 }
 
+function protectionMessage(protection: ProtectionLimits, limit: "transaction" | "wallet"): string {
+  const minutes = Math.max(1, Math.ceil((protection.endsAt - Date.now() / 1_000) / 60));
+  const amount =
+    limit === "transaction" ? protection.transactionLimit : protection.remainingWalletAllowance;
+  const tokens = (amount / 10n ** 18n).toLocaleString("en-US");
+  return limit === "transaction"
+    ? `Launch protection allows at most ${tokens} tokens per buy for about ${minutes} more minute(s). Lower the amount.`
+    : `Launch protection allows this wallet ${tokens} more tokens for about ${minutes} more minute(s). Lower the amount.`;
+}
+
 function protectionConfiguration(value: unknown): {
+  readonly policyId: string;
+  readonly windowSeconds: number;
   readonly transactionBps: bigint;
   readonly addressBps: bigint;
 } {
@@ -195,6 +237,8 @@ function protectionConfiguration(value: unknown): {
     throw new Error("RPC returned an invalid protection configuration");
   }
   return {
+    policyId: value[0],
+    windowSeconds: Number(value[1]),
     transactionBps: BigInt(value[2]),
     addressBps: BigInt(value[3]),
   };

@@ -107,6 +107,7 @@ export default defineRailway(() => {
       NEXT_PUBLIC_TOPBLAST_API_URL: preserve(),
       NEXT_PUBLIC_TOPBLAST_X_URL: preserve(),
       WALLETCONNECT_PROJECT_ID: preserve(),
+      IPFS_GATEWAY_URL: preserve(),
     },
   });
 

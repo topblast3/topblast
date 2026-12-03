@@ -4,6 +4,7 @@ export interface TokenListItem {
   readonly address: `0x${string}`;
   readonly name: string;
   readonly symbol: string;
+  readonly metadataUri?: string | null;
   readonly lifecycle: "active" | "graduating" | "graduated" | "failed";
   readonly graduationProgressPercent: number;
 }

@@ -7,6 +7,7 @@ export interface TokenDetail {
   readonly creator: `0x${string}`;
   readonly name: string;
   readonly symbol: string;
+  readonly metadataUri?: string | null;
   readonly lifecycle: "active" | "graduating" | "graduated" | "failed";
   readonly nativeRaised: string;
   readonly graduationThreshold: string;

@@ -12,7 +12,12 @@ import {
 import { buildGraduateTransaction } from "../trade-transaction";
 import { CreatorIdentityBadge } from "./creator-identity-badge";
 import { useNetwork } from "./network-provider";
+import { formatEth, formatTokenAmount, supplyShare } from "../token-market-state";
+import { shortAccount } from "../wallet-state";
+import { TokenLogo } from "./token-logo";
+import { type TokenMarket, useTokenMarket } from "./use-token-market";
 import { TradePanel } from "./trade-panel";
+import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
 import { TokenSecurityBadges } from "./token-security-badges";
 import { useWallet } from "./wallet-provider";
 
@@ -29,16 +34,18 @@ interface TokenApiResponse {
 export function TokenDetail({ address }: Readonly<{ address: string }>) {
   const { network } = useNetwork();
   const [state, setState] = useState<AsyncState<TokenDetailData>>({ status: "idle" });
+  const [marketRefresh, setMarketRefresh] = useState(0);
 
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, background = false) => {
       if (!isAddress(address)) {
         console.error("Topblast token detail rejected an invalid address", { address });
         setState(failed("This token address is not valid.", { retryable: false }));
         return;
       }
 
-      setState(loading());
+      // A background refresh keeps the page (and the trade panel) on screen.
+      if (!background) setState(loading());
       try {
         const response = await fetch(tokenEndpoint(address, network.chainId), {
           headers: { accept: "application/json" },
@@ -46,6 +53,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
         });
         const payload = (await response.json()) as TokenApiResponse;
         if (!response.ok || !payload.ok || !payload.data) {
+          if (background) return;
           console.error("Topblast token detail was rejected", {
             address,
             message: payload.error?.message ?? "Token details could not be loaded.",
@@ -61,7 +69,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
         }
         setState({ status: "success", data: payload.data });
       } catch (error) {
-        if (signal?.aborted) return;
+        if (signal?.aborted || background) return;
         console.error("Topblast token detail request failed", { address, error });
         setState(failed("Topblast could not be reached. Check your connection and try again."));
       }
@@ -76,9 +84,11 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
   }, [load]);
 
   const refreshAfterTrade = useCallback(() => {
-    void load();
+    void load(undefined, true);
+    setMarketRefresh((value) => value + 1);
     window.setTimeout(() => {
-      void load();
+      void load(undefined, true);
+      setMarketRefresh((value) => value + 1);
     }, 4_000);
   }, [load]);
 
@@ -92,14 +102,19 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
       <TokenIdentity token={token} />
       <div className="token-workspace">
         <div className="token-data-column">
-          <TokenMetrics token={token} />
-          <EmptyChart />
-          <GraduationPanel
+          <TokenMetricsAndActivity
             token={token}
-            progressPercent={progressPercent}
-            onGraduated={refreshAfterTrade}
-          />
-          <ActivityPanel />
+            rpcUrl={network.rpcUrl}
+            explorerUrl={network.explorerUrl}
+            refreshKey={marketRefresh}
+          >
+            <EmptyChart />
+            <GraduationPanel
+              token={token}
+              progressPercent={progressPercent}
+              onGraduated={refreshAfterTrade}
+            />
+          </TokenMetricsAndActivity>
         </div>
         <TradePanel token={token} onTradeConfirmed={refreshAfterTrade} />
       </div>
@@ -110,9 +125,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
 function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
   return (
     <header className="token-identity">
-      <span className="token-avatar token-avatar-large" aria-hidden="true">
-        {token.symbol.slice(0, 2)}
-      </span>
+      <TokenLogo metadataUri={token.metadataUri} symbol={token.symbol} large />
       <div>
         <div className="token-title-row">
           <h1>{token.name}</h1>
@@ -137,13 +150,50 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
   );
 }
 
-function TokenMetrics({ token }: Readonly<{ token: TokenDetailData }>) {
+function TokenMetricsAndActivity({
+  token,
+  rpcUrl,
+  explorerUrl,
+  refreshKey,
+  children,
+}: Readonly<{
+  token: TokenDetailData;
+  rpcUrl: string;
+  explorerUrl: string;
+  refreshKey: number;
+  children: React.ReactNode;
+}>) {
+  const market = useTokenMarket(token, rpcUrl, refreshKey);
+  return (
+    <>
+      <TokenMetrics token={token} market={market} />
+      {children}
+      <ActivityPanel
+        token={token}
+        market={market}
+        explorerUrl={explorerUrl}
+        refreshKey={refreshKey}
+      />
+    </>
+  );
+}
+
+function TokenMetrics({
+  token,
+  market,
+}: Readonly<{ token: TokenDetailData; market: TokenMarket }>) {
   return (
     <dl className="token-metrics">
-      <Metric label="Price" value="" />
-      <Metric label="Market cap" value="" />
+      <Metric label="Price" value={market.priceWei === null ? "" : formatEth(market.priceWei)} />
+      <Metric
+        label="Market cap"
+        value={market.marketCapWei === null ? "" : formatEth(market.marketCapWei)}
+      />
       <Metric label="Raised" value={`${formatNativeWei(token.nativeRaised)} ETH`} />
-      <Metric label="Holders" value="" />
+      <Metric
+        label="Holders"
+        value={market.holders === null ? "" : market.holders.length.toLocaleString("en-US")}
+      />
     </dl>
   );
 }
@@ -218,6 +268,7 @@ function GraduationNotice({
 }: Readonly<{ token: TokenDetailData; onGraduated: () => void }>) {
   const { network } = useNetwork();
   const wallet = useWallet();
+  const { showTransactionResult } = useTransactionResult();
   const [now, setNow] = useState(() => new Date());
   const [txState, setTxState] = useState<FallbackTxState>({ kind: "idle" });
 
@@ -256,11 +307,13 @@ function GraduationNotice({
   async function finalizeGraduation() {
     if (!deploymentReady || !walletReady || wallet.state.status !== "connected") return;
     setTxState({ kind: "submitting" });
+    let hash: `0x${string}` | null = null;
     try {
       const tx = buildGraduateTransaction(token.curve);
-      const hash = await wallet.sendTransaction({ from: wallet.state.snapshot.account, ...tx });
+      hash = await wallet.sendTransaction({ from: wallet.state.snapshot.account, ...tx });
       await wallet.waitForTransaction(hash);
       setTxState({ kind: "confirmed" });
+      showTransactionResult({ status: "success", title: "Graduation finalized", hash });
       onGraduated();
     } catch (error) {
       const message =
@@ -272,6 +325,12 @@ function GraduationNotice({
           ? error.message
           : "Manual graduation failed.";
       setTxState({ kind: "error", message });
+      showTransactionResult({
+        status: "failed",
+        title: "Graduation failed",
+        hash,
+        message: transactionFailureMessage(error, message),
+      });
     }
   }
 
@@ -302,29 +361,256 @@ function GraduationNotice({
   );
 }
 
-function ActivityPanel() {
+type ActivityTab = "trades" | "holders" | "fees";
+
+interface TradeRow {
+  readonly side: "buy" | "sell";
+  readonly nativeAmount: string;
+  readonly tokenAmount: string;
+  readonly recipient: `0x${string}`;
+  readonly transactionHash: `0x${string}`;
+  readonly blockTimestamp: string;
+}
+
+function ActivityPanel({
+  token,
+  market,
+  explorerUrl,
+  refreshKey,
+}: Readonly<{
+  token: TokenDetailData;
+  market: TokenMarket;
+  explorerUrl: string;
+  refreshKey: number;
+}>) {
+  const [tab, setTab] = useState<ActivityTab>("trades");
+  const trades = useTokenTrades(token, refreshKey);
+  const tabs: readonly { readonly id: ActivityTab; readonly label: string }[] = [
+    { id: "trades", label: "Trades" },
+    { id: "holders", label: "Holders" },
+    { id: "fees", label: "Creator fees" },
+  ];
+
   return (
-    <section className="data-panel activity-panel" aria-labelledby="activity-title">
+    <section className="data-panel activity-panel" aria-label="Token activity">
       <div className="activity-tabs" role="tablist" aria-label="Token activity">
-        <button
-          id="activity-title"
-          className="activity-tab-active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-        >
-          Trades
-        </button>
-        <button type="button" role="tab" aria-selected="false" disabled>
-          Holders
-        </button>
-        <button type="button" role="tab" aria-selected="false" disabled>
-          Creator fees
-        </button>
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            id={`activity-tab-${id}`}
+            className={tab === id ? "activity-tab-active" : undefined}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="activity-panel"
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <div className="activity-empty" role="tabpanel" aria-labelledby="activity-title" />
+      <div id="activity-panel" role="tabpanel" aria-labelledby={`activity-tab-${tab}`}>
+        {tab === "trades" ? (
+          <TradesTable state={trades} symbol={token.symbol} explorerUrl={explorerUrl} />
+        ) : tab === "holders" ? (
+          <HoldersTable market={market} explorerUrl={explorerUrl} creator={token.creator} />
+        ) : (
+          <CreatorFeesTable market={market} explorerUrl={explorerUrl} />
+        )}
+      </div>
     </section>
   );
+}
+
+function useTokenTrades(
+  token: TokenDetailData,
+  refreshKey: number,
+): AsyncState<readonly TradeRow[]> {
+  const [state, setState] = useState<AsyncState<readonly TradeRow[]>>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    const baseUrl = process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
+    void (async () => {
+      try {
+        const response = await fetch(
+          `${baseUrl}/v1/market/trades?chainId=${token.chainId}&limit=50&token=${token.address}`,
+          { headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal },
+        );
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          data?: readonly TradeRow[];
+          error?: { message?: string };
+        };
+        if (!response.ok || !payload.ok || !payload.data) {
+          setState(failed(payload.error?.message ?? "Trades could not be loaded."));
+          return;
+        }
+        setState({ status: "success", data: payload.data });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error("Topblast trades request failed", { token: token.address, error });
+        setState(failed("Trades could not be loaded."));
+      }
+    })();
+    return () => controller.abort();
+  }, [token.address, token.chainId, refreshKey]);
+  return state;
+}
+
+function TradesTable({
+  state,
+  symbol,
+  explorerUrl,
+}: Readonly<{ state: AsyncState<readonly TradeRow[]>; symbol: string; explorerUrl: string }>) {
+  if (state.status === "idle" || state.status === "loading")
+    return <ActivityNote text="Loading trades…" />;
+  if (state.status === "error") return <ActivityNote text={state.message} />;
+  if (state.data.length === 0) return <ActivityNote text="No trades yet." />;
+  return (
+    <table className="activity-table">
+      <thead>
+        <tr>
+          <th scope="col">Side</th>
+          <th scope="col">ETH</th>
+          <th scope="col">${symbol}</th>
+          <th scope="col">Wallet</th>
+          <th scope="col">Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {state.data.map((trade) => (
+          <tr key={trade.transactionHash}>
+            <td className={`trade-side-${trade.side}`}>{trade.side === "buy" ? "Buy" : "Sell"}</td>
+            <td>{formatEth(BigInt(trade.nativeAmount)).replace(" ETH", "")}</td>
+            <td>{formatTokenAmount(BigInt(trade.tokenAmount))}</td>
+            <td>
+              <a
+                href={`${explorerUrl}/address/${trade.recipient}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {shortAccount(trade.recipient)}
+              </a>
+            </td>
+            <td>
+              <a
+                href={`${explorerUrl}/tx/${trade.transactionHash}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {relativeTime(trade.blockTimestamp)}
+              </a>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function HoldersTable({
+  market,
+  explorerUrl,
+  creator,
+}: Readonly<{ market: TokenMarket; explorerUrl: string; creator: `0x${string}` }>) {
+  if (market.holders === null) {
+    return <ActivityNote text={market.historyError ?? "Reading holders onchain…"} />;
+  }
+  if (market.holders.length === 0) return <ActivityNote text="No holders yet." />;
+  return (
+    <table className="activity-table">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Wallet</th>
+          <th scope="col">Balance</th>
+          <th scope="col">Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        {market.holders.slice(0, 50).map((holder, index) => (
+          <tr key={holder.address}>
+            <td>{index + 1}</td>
+            <td>
+              <a href={`${explorerUrl}/address/${holder.address}`} target="_blank" rel="noreferrer">
+                {shortAccount(holder.address)}
+              </a>
+              {holder.address === creator.toLowerCase() ? (
+                <span className="activity-tag">Creator</span>
+              ) : null}
+            </td>
+            <td>{formatTokenAmount(holder.balance)}</td>
+            <td>{supplyShare(holder.balance)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function CreatorFeesTable({
+  market,
+  explorerUrl,
+}: Readonly<{ market: TokenMarket; explorerUrl: string }>) {
+  if (market.creatorFees === null) {
+    return <ActivityNote text={market.historyError ?? "Reading creator fees onchain…"} />;
+  }
+  const { total, deposits } = market.creatorFees;
+  return (
+    <>
+      <p className="activity-summary">
+        <span>Total earned by the creator</span>
+        <strong>{formatEth(total)}</strong>
+      </p>
+      {deposits.length === 0 ? (
+        <ActivityNote text="No creator fees yet." />
+      ) : (
+        <table className="activity-table">
+          <thead>
+            <tr>
+              <th scope="col">Amount</th>
+              <th scope="col">Block</th>
+              <th scope="col">Transaction</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deposits.slice(0, 50).map((deposit) => (
+              <tr key={`${deposit.transactionHash}-${deposit.blockNumber}`}>
+                <td>{formatEth(deposit.amount)}</td>
+                <td>{deposit.blockNumber.toLocaleString("en-US")}</td>
+                <td>
+                  <a
+                    href={`${explorerUrl}/tx/${deposit.transactionHash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {`${deposit.transactionHash.slice(0, 10)}…`}
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+function ActivityNote({ text }: Readonly<{ text: string }>) {
+  return (
+    <div className="activity-empty">
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function relativeTime(value: string): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1_000));
+  if (Number.isNaN(seconds)) return "—";
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h ago`;
+  return `${Math.floor(seconds / 86_400)}d ago`;
 }
 
 function TokenDetailLoading() {

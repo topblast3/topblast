@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { failed, loading, presentTokenList, type AsyncState, type TokenListItem } from "../index";
 import { graduationProgress, type TokenDetail } from "../token-detail-state";
 import { useNetwork } from "./network-provider";
+import { TokenLogo } from "./token-logo";
 
 interface TokenApiResponse {
   readonly ok: boolean;
@@ -66,9 +67,7 @@ export function TokenDiscovery({ limit }: Readonly<{ limit: number }>) {
       {view.items.map((token) => (
         <Link className="token-card" href={`/token/${token.address}`} key={token.address}>
           <div className="token-card-heading">
-            <span className="token-avatar" aria-hidden="true">
-              {token.symbol.slice(0, 2)}
-            </span>
+            <TokenLogo metadataUri={token.metadataUri} symbol={token.symbol} />
             <div>
               <h3>{token.name}</h3>
               <p>${token.symbol}</p>
@@ -102,6 +101,7 @@ function tokenListItem(token: TokenDetail): TokenListItem {
     address: token.address,
     name: token.name,
     symbol: token.symbol,
+    metadataUri: token.metadataUri ?? null,
     lifecycle: token.lifecycle,
     graduationProgressPercent: graduationProgress(token),
   };

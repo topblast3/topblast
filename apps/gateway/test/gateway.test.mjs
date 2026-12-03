@@ -104,3 +104,27 @@ function configuredGateway(fetch) {
     fetch,
   });
 }
+
+test("gateway forwards the token security, creator identity and trades routes", async () => {
+  const forwarded = [];
+  const gateway = configuredGateway(async (url) => {
+    forwarded.push(new URL(url).pathname);
+    return Response.json({ ok: true, data: {} });
+  });
+  const address = "0x1111111111111111111111111111111111111111";
+  for (const path of [
+    `/v1/tokens/${address}/security`,
+    `/v1/identities/${address}`,
+    "/v1/market/trades",
+  ]) {
+    const response = await gateway(
+      new Request(`https://api.topblast.example${path}?chainId=46630`),
+    );
+    assert.equal(response.status, 200, path);
+  }
+  assert.deepEqual(forwarded, [
+    `/v1/tokens/${address}/security`,
+    `/v1/identities/${address}`,
+    "/v1/market/trades",
+  ]);
+});

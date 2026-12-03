@@ -44,7 +44,11 @@ export class PostgresMarketRepository implements MarketRepository {
     };
   }
 
-  async recentTrades(chainId: number, limit: number): Promise<readonly MarketTrade[]> {
+  async recentTrades(
+    chainId: number,
+    limit: number,
+    token: Address | null = null,
+  ): Promise<readonly MarketTrade[]> {
     const rows = await this.database.query<TradeRow>(
       `select
          token_address,
@@ -56,9 +60,10 @@ export class PostgresMarketRepository implements MarketRepository {
          block_timestamp
        from trades
        where chain_id = $1
+         and ($3::text is null or lower(token_address) = lower($3::text))
        order by block_number desc, log_index desc
        limit $2`,
-      [chainId, limit],
+      [chainId, limit, token],
     );
     return rows.map(trade);
   }
@@ -68,9 +73,8 @@ function trade(row: TradeRow): MarketTrade {
   if (row.side !== "buy" && row.side !== "sell") {
     throw new Error("Trade row contains an unsupported side");
   }
-  const timestamp = row.block_timestamp instanceof Date
-    ? row.block_timestamp
-    : new Date(row.block_timestamp);
+  const timestamp =
+    row.block_timestamp instanceof Date ? row.block_timestamp : new Date(row.block_timestamp);
   if (Number.isNaN(timestamp.getTime())) throw new Error("Trade row contains an invalid timestamp");
   return {
     token: address(row.token_address, "token"),

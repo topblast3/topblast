@@ -131,6 +131,7 @@ test("Robinhood quote simulator maps curve fees, limits, and recipient protectio
       if (functionName === "protection") return [`0x${"1".repeat(64)}`, 300n, 100n, 200n];
       if (functionName === "token") return token;
       if (functionName === "purchasedDuringProtection") return 50n;
+      if (functionName === "launchedAt") return BigInt(Math.floor(Date.now() / 1_000));
       if (functionName === "totalSupply") return 10_000n;
       throw new Error("Unexpected contract read");
     },
@@ -146,6 +147,41 @@ test("Robinhood quote simulator maps curve fees, limits, and recipient protectio
   assert.equal(result.ok && result.quote.limits.remainingWalletAllowance, 150n);
   assert.equal(result.ok && result.quote.protectionTax, 3n);
   assert.equal(result.ok && result.quote.willRevert, false);
+});
+
+test("Robinhood quote simulator mirrors the protection window and explains a limit", async () => {
+  const curve = "0x0000000000000000000000000000000000000002" as Address;
+  const token = "0x0000000000000000000000000000000000000003" as Address;
+  const now = BigInt(Math.floor(Date.now() / 1_000));
+  const simulatorFor = (launchedAt: bigint, policyId = `0x${"1".repeat(64)}`) =>
+    new RobinhoodQuoteSimulator(
+      {
+        readContract: async ({ functionName }: { readonly functionName: string }) => {
+          if (functionName === "quoteBuy") return [500n * 10n ** 18n, 2n, 1n, 0n, 100n];
+          if (functionName === "protection") return [policyId, 300n, 100n, 200n];
+          if (functionName === "launchedAt") return launchedAt;
+          if (functionName === "token") return token;
+          if (functionName === "purchasedDuringProtection") return 0n;
+          if (functionName === "totalSupply") return 10_000n * 10n ** 18n;
+          throw new Error("Unexpected contract read");
+        },
+      },
+      { resolve: async () => ({ venue: "curve", token, curve, executable: true }) },
+    );
+
+  const active = await simulatorFor(now).simulate({ ...quoteRequest(100n), token });
+  assert.equal(active.ok && active.quote.willRevert, true);
+  assert.match(active.ok ? (active.quote.revertReason ?? "") : "", /at most 100 tokens per buy/u);
+
+  const expired = await simulatorFor(now - 301n).simulate({ ...quoteRequest(100n), token });
+  assert.equal(expired.ok && expired.quote.willRevert, false);
+  assert.equal(expired.ok && expired.quote.limits.remainingWalletAllowance, null);
+
+  const noPolicy = await simulatorFor(now, `0x${"0".repeat(64)}`).simulate({
+    ...quoteRequest(100n),
+    token,
+  });
+  assert.equal(noPolicy.ok && noPolicy.quote.willRevert, false);
 });
 
 test("Robinhood quote simulator fails closed for RPC and post-graduation routes", async () => {

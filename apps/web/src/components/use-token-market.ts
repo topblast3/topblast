@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPublicClient, http, parseAbi, parseAbiItem, zeroAddress } from "viem";
+
+import type { TokenDetail } from "../token-detail-state";
+import {
+  curvePriceWei,
+  type HolderBalance,
+  holderBalances,
+  marketCapWei,
+} from "../token-market-state";
+
+const curveAbi = parseAbi([
+  "function config() view returns (uint256 graduationThresholdNative, uint256 virtualNativeReserve, uint256 virtualTokenReserve, uint16 sniperTaxStartBps, uint32 sniperTaxDecaySeconds, uint16 maxWalletBps, uint32 maxWalletWindowSeconds, uint256 launchFeeNative)",
+  "function nativeRaised() view returns (uint256)",
+  "function launchedAtBlock() view returns (uint64)",
+  "function graduationPool() view returns (address)",
+  "function feeVault() view returns (address)",
+]);
+const transferEvent = parseAbiItem(
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+);
+const creatorFeeEvent = parseAbiItem(
+  "event CreatorFeeDeposited(address indexed token, address indexed creator, uint256 amount)",
+);
+const logChunkBlocks = 500_000n;
+const maxLogChunks = 40;
+
+export interface CreatorFeeDeposit {
+  readonly amount: bigint;
+  readonly transactionHash: `0x${string}`;
+  readonly blockNumber: bigint;
+}
+
+export interface TokenMarket {
+  readonly priceWei: bigint | null;
+  readonly marketCapWei: bigint | null;
+  /** Null while loading or when the history could not be read. */
+  readonly holders: readonly HolderBalance[] | null;
+  readonly creatorFees: {
+    readonly total: bigint;
+    readonly deposits: readonly CreatorFeeDeposit[];
+  } | null;
+  readonly historyError: string | null;
+}
+
+const empty: TokenMarket = {
+  priceWei: null,
+  marketCapWei: null,
+  holders: null,
+  creatorFees: null,
+  historyError: null,
+};
+
+/**
+ * Reads price and market cap from the curve contract, and holders and creator fee
+ * deposits from onchain events, using the selected network's public RPC.
+ * `refreshKey` reloads everything, for example after a trade.
+ */
+export function useTokenMarket(
+  token: TokenDetail,
+  rpcUrl: string,
+  refreshKey: number,
+): TokenMarket {
+  const [market, setMarket] = useState<TokenMarket>(empty);
+
+  useEffect(() => {
+    let cancelled = false;
+    const client = createPublicClient({ transport: http(rpcUrl) });
+    const curve = { address: token.curve, abi: curveAbi } as const;
+
+    void (async () => {
+      try {
+        const [config, raised] = await Promise.all([
+          client.readContract({ ...curve, functionName: "config" }),
+          client.readContract({ ...curve, functionName: "nativeRaised" }),
+        ]);
+        const priceWei = curvePriceWei(config[1], config[2], raised);
+        if (!cancelled) {
+          setMarket((current) => ({
+            ...current,
+            priceWei,
+            marketCapWei: priceWei === null ? null : marketCapWei(priceWei),
+          }));
+        }
+      } catch (error) {
+        console.error("Topblast price read failed", { token: token.address, error });
+      }
+
+      try {
+        const [fromBlock, latest, pool, feeVault] = await Promise.all([
+          client.readContract({ ...curve, functionName: "launchedAtBlock" }),
+          client.getBlockNumber(),
+          client
+            .readContract({ ...curve, functionName: "graduationPool" })
+            .catch(() => zeroAddress),
+          client.readContract({ ...curve, functionName: "feeVault" }),
+        ]);
+        const transfers: { from: `0x${string}`; to: `0x${string}`; value: bigint }[] = [];
+        const deposits: CreatorFeeDeposit[] = [];
+        let start = fromBlock;
+        for (let chunk = 0; start <= latest; chunk += 1) {
+          if (chunk >= maxLogChunks) throw new Error("Token history is too long to scan here.");
+          const end = start + logChunkBlocks - 1n < latest ? start + logChunkBlocks - 1n : latest;
+          const [transferLogs, feeLogs] = await Promise.all([
+            client.getLogs({
+              address: token.address,
+              event: transferEvent,
+              fromBlock: start,
+              toBlock: end,
+            }),
+            client.getLogs({
+              address: feeVault,
+              event: creatorFeeEvent,
+              args: { token: token.address },
+              fromBlock: start,
+              toBlock: end,
+            }),
+          ]);
+          for (const log of transferLogs) {
+            const { from, to, value } = log.args;
+            if (from && to && value !== undefined) transfers.push({ from, to, value });
+          }
+          for (const log of feeLogs) {
+            if (log.args.amount !== undefined && log.transactionHash && log.blockNumber !== null) {
+              deposits.push({
+                amount: log.args.amount,
+                transactionHash: log.transactionHash,
+                blockNumber: log.blockNumber,
+              });
+            }
+          }
+          start = end + 1n;
+        }
+        deposits.reverse();
+        if (!cancelled) {
+          setMarket((current) => ({
+            ...current,
+            holders: holderBalances(transfers, [token.curve, pool]),
+            creatorFees: {
+              total: deposits.reduce((sum, deposit) => sum + deposit.amount, 0n),
+              deposits,
+            },
+            historyError: null,
+          }));
+        }
+      } catch (error) {
+        console.error("Topblast token history read failed", { token: token.address, error });
+        if (!cancelled) {
+          setMarket((current) => ({
+            ...current,
+            historyError: "Onchain history could not be read from the network RPC.",
+          }));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rpcUrl, token.address, token.curve, refreshKey]);
+
+  return market;
+}

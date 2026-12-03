@@ -6,6 +6,7 @@ import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../
 import { buildLaunchTransaction } from "../launch-transaction";
 import { useNetwork } from "./network-provider";
 import { TokenLogoField } from "./token-logo-field";
+import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
 import { useWallet } from "./wallet-provider";
 
 const initialDraft: LaunchDraft = {
@@ -45,6 +46,7 @@ type XConnection =
 export function LaunchForm() {
   const { network } = useNetwork();
   const wallet = useWallet();
+  const { showTransactionResult, updateTransactionResult } = useTransactionResult();
   const [draft, setDraft] = useState(initialDraft);
   const [wasReviewed, setWasReviewed] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<keyof LaunchDraft, boolean>>>({});
@@ -53,6 +55,14 @@ export function LaunchForm() {
   const validationErrors = validateLaunchDraft(draft);
   const errors = visibleErrors(validationErrors, touched, wasReviewed);
   const isValid = !hasLaunchDraftErrors(validationErrors);
+
+  useEffect(() => {
+    // Bring back what was typed before leaving for X authorization.
+    void restoreDraft().then((saved) => {
+      if (saved !== null)
+        setDraft((current) => ({ ...saved, xProfile: current.xProfile || saved.xProfile }));
+    });
+  }, []);
 
   useEffect(() => {
     const callback = new URL(window.location.href);
@@ -104,10 +114,22 @@ export function LaunchForm() {
       if (!response.ok || !payload.ok || !payload.data?.authorizeUrl) {
         throw new Error(payload.error?.message ?? "X connection is unavailable.");
       }
+      await saveDraft(draft);
       window.location.assign(payload.data.authorizeUrl);
     } catch (error) {
       setXConnection({ kind: "error", message: submissionError(error) });
     }
+  }
+
+  function disconnectX() {
+    if (xConnection.kind === "connected") {
+      const linkedProfile = `https://x.com/${xConnection.handle}`;
+      setDraft((current) =>
+        current.xProfile === linkedProfile ? { ...current, xProfile: "" } : current,
+      );
+    }
+    setXConnection({ kind: "disconnected" });
+    setSubmission({ kind: "idle" });
   }
 
   async function submitLaunch() {
@@ -132,22 +154,52 @@ export function LaunchForm() {
     }
 
     setSubmission({ kind: "signing" });
+    let hash: `0x${string}` | null = null;
     try {
       const metadata = await uploadMetadata(draft, xConnection.session);
       const data = buildLaunchTransaction(draft, wallet.state.snapshot.account, metadata);
-      const hash = await wallet.sendTransaction({
+      const submitted = await wallet.sendTransaction({
         from: wallet.state.snapshot.account,
         to: network.factoryAddress,
         data,
         value: "0x0",
       });
-      setSubmission({ kind: "confirming", hash });
-      await wallet.waitForTransaction(hash);
-      setSubmission({ kind: "indexing", hash });
-      const token = await waitForIndexedToken(hash, network.chainId);
-      setSubmission(token ? { kind: "indexed", hash, token } : { kind: "submitted", hash });
+      hash = submitted;
+      setSubmission({ kind: "confirming", hash: submitted });
+      await wallet.waitForTransaction(submitted);
+      setSubmission({ kind: "indexing", hash: submitted });
+      showTransactionResult({
+        status: "success",
+        title: `$${draft.symbol} launched`,
+        hash: submitted,
+        message: "Launch confirmed onchain. Adding the token to Explore…",
+      });
+      const token = await waitForIndexedToken(submitted, network.chainId);
+      setSubmission(
+        token
+          ? { kind: "indexed", hash: submitted, token }
+          : { kind: "submitted", hash: submitted },
+      );
+      updateTransactionResult(
+        submitted,
+        token
+          ? {
+              message: "Launch confirmed onchain and the token is live in Explore.",
+              action: { label: "Open token", href: `/token/${token}` },
+            }
+          : {
+              message: "Launch confirmed onchain. Indexing is taking longer than expected.",
+              action: { label: "Check Explore", href: "/explore" },
+            },
+      );
     } catch (error) {
       setSubmission({ kind: "error", message: submissionError(error) });
+      showTransactionResult({
+        status: "failed",
+        title: "Launch failed",
+        hash,
+        message: transactionFailureMessage(error, submissionError(error)),
+      });
     }
   }
 
@@ -260,18 +312,25 @@ export function LaunchForm() {
             <strong>X verification</strong>
             <p>{xConnectionMessage(xConnection)}</p>
           </div>
-          <button
-            className="button button-secondary"
-            type="button"
-            onClick={() => void connectX()}
-            disabled={xConnection.kind === "connecting" || xConnection.kind === "connected"}
-          >
-            {xConnection.kind === "connected"
-              ? `Connected @${xConnection.handle}`
-              : xConnection.kind === "connecting"
-                ? "Connecting…"
-                : "Connect X"}
-          </button>
+          <div className="x-connection-actions">
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => void connectX()}
+              disabled={xConnection.kind === "connecting" || xConnection.kind === "connected"}
+            >
+              {xConnection.kind === "connected"
+                ? `Connected @${xConnection.handle}`
+                : xConnection.kind === "connecting"
+                  ? "Connecting…"
+                  : "Connect X"}
+            </button>
+            {xConnection.kind === "connected" ? (
+              <button className="button button-secondary" type="button" onClick={disconnectX}>
+                Disconnect
+              </button>
+            ) : null}
+          </div>
         </div>
       </fieldset>
 
@@ -401,6 +460,78 @@ async function waitForIndexedToken(
   }
   console.error("Topblast launch was confirmed but did not reach Explore in time", { hash });
   return null;
+}
+
+const draftStorageKey = "topblast.launch-draft.v1";
+
+interface SavedDraft {
+  readonly fields: Omit<LaunchDraft, "image">;
+  readonly image: { readonly name: string; readonly type: string; readonly data: string } | null;
+  readonly savedAt: number;
+}
+
+/** Keeps the draft (logo included) for this tab while the visitor authorizes X. */
+async function saveDraft(draft: LaunchDraft): Promise<void> {
+  const { image, ...fields } = draft;
+  const saved: SavedDraft = {
+    fields,
+    image: image ? { name: image.name, type: image.type, data: await readAsDataUrl(image) } : null,
+    savedAt: Date.now(),
+  };
+  try {
+    window.sessionStorage.setItem(draftStorageKey, JSON.stringify(saved));
+  } catch {
+    // Too large or storage blocked: keep at least the text fields.
+    try {
+      window.sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ ...saved, image: null } satisfies SavedDraft),
+      );
+    } catch {
+      // Storage is unavailable; the draft cannot survive the redirect.
+    }
+  }
+}
+
+async function restoreDraft(): Promise<LaunchDraft | null> {
+  let saved: SavedDraft;
+  try {
+    const raw = window.sessionStorage.getItem(draftStorageKey);
+    window.sessionStorage.removeItem(draftStorageKey);
+    if (raw === null) return null;
+    saved = JSON.parse(raw) as SavedDraft;
+  } catch {
+    return null;
+  }
+  if (typeof saved.savedAt !== "number" || Date.now() - saved.savedAt > 30 * 60_000) return null;
+  let image: File | null = null;
+  if (saved.image) {
+    try {
+      const blob = await (await fetch(saved.image.data)).blob();
+      image = new File([blob], saved.image.name, { type: saved.image.type });
+    } catch {
+      image = null;
+    }
+  }
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  return {
+    name: text(saved.fields.name),
+    symbol: text(saved.fields.symbol),
+    description: text(saved.fields.description),
+    image,
+    website: text(saved.fields.website),
+    xProfile: text(saved.fields.xProfile),
+    telegram: text(saved.fields.telegram),
+  };
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("The logo could not be saved."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function delay(milliseconds: number): Promise<void> {

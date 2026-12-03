@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { NetworkProvider } from "../components/network-provider";
 import { SiteHeader, XIcon } from "../components/site-header";
+import { TransactionResultProvider } from "../components/transaction-result-provider";
 import { WalletProvider } from "../components/wallet-provider";
 import { initialNetworkStage, officialXProfile } from "../network-state";
 import { walletConnectProjectId } from "../wallet-state";
@@ -45,35 +46,37 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body>
         <NetworkProvider initialStage={initialStage}>
           <WalletProvider walletConnectEnabled={walletConnectEnabled}>
-            <a className="skip-link" href="#main">
-              Skip to content
-            </a>
-            <SiteHeader />
-            <main id="main">{children}</main>
-            <footer className="site-footer">
-              <Link className="footer-brand" href="/" aria-label="Topblast home">
-                <img src="/topblast-logo-192.png" alt="" width="56" height="56" />
-                <span>
-                  <strong>Topblast</strong>
-                  <small>Built for Robinhood Chain.</small>
-                </span>
-              </Link>
-              <nav aria-label="Footer navigation">
-                <Link href="/docs">Docs</Link>
-                <Link href="/security">Security</Link>
-                <Link href="/status">Status</Link>
-                <a
-                  className="footer-social-link"
-                  href={officialXProfile().url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="Topblast on X"
-                  title={`Follow @${officialXProfile().handle} on X`}
-                >
-                  <XIcon />
-                </a>
-              </nav>
-            </footer>
+            <TransactionResultProvider>
+              <a className="skip-link" href="#main">
+                Skip to content
+              </a>
+              <SiteHeader />
+              <main id="main">{children}</main>
+              <footer className="site-footer">
+                <Link className="footer-brand" href="/" aria-label="Topblast home">
+                  <img src="/topblast-logo-192.png" alt="" width="56" height="56" />
+                  <span>
+                    <strong>Topblast</strong>
+                    <small>Built for Robinhood Chain.</small>
+                  </span>
+                </Link>
+                <nav aria-label="Footer navigation">
+                  <Link href="/docs">Docs</Link>
+                  <Link href="/security">Security</Link>
+                  <Link href="/status">Status</Link>
+                  <a
+                    className="footer-social-link"
+                    href={officialXProfile().url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Topblast on X"
+                    title={`Follow @${officialXProfile().handle} on X`}
+                  >
+                    <XIcon />
+                  </a>
+                </nav>
+              </footer>
+            </TransactionResultProvider>
           </WalletProvider>
         </NetworkProvider>
       </body>
