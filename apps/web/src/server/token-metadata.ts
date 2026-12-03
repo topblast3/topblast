@@ -9,7 +9,7 @@ export interface PublicTokenMetadata {
 }
 
 const maxMetadataBytes = 64_000;
-const timeoutMs = 10_000;
+const timeoutMs = 25_000;
 const maxCacheEntries = 300;
 const metadataCache = new Map<string, PublicTokenMetadata>();
 const imageCache = new Map<string, { readonly bytes: Uint8Array; readonly type: string }>();
@@ -80,23 +80,59 @@ function httpsLink(value: unknown, hosts: readonly string[] | null): string | nu
   }
 }
 
-function gatewayBase(): string {
-  const configured = process.env.IPFS_GATEWAY_URL?.trim();
-  if (configured) {
-    try {
-      const url = new URL(configured.includes("://") ? configured : `https://${configured}`);
-      if (url.protocol === "https:") return url.origin;
-    } catch {
-      // Fall through to the public gateway.
-    }
-  }
-  return "https://ipfs.io";
+/**
+ * Gateways tried at the same time; the first good answer wins. A configured gateway
+ * (IPFS_GATEWAY_URL, or the backend's PINATA_GATEWAY_URL) comes first. Public gateways
+ * are often slow or rate limited, so relying on one of them leaves logos blank.
+ */
+function gateways(): readonly string[] {
+  const configured = [process.env.IPFS_GATEWAY_URL, process.env.PINATA_GATEWAY_URL]
+    .map((value) => value?.trim())
+    .filter((value): value is string => Boolean(value))
+    .map((value) => {
+      try {
+        const url = new URL(value.includes("://") ? value : `https://${value}`);
+        return url.protocol === "https:" ? url.origin : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((value): value is string => value !== null);
+  return [
+    ...new Set([
+      ...configured,
+      "https://gateway.pinata.cloud",
+      "https://ipfs.io",
+      "https://dweb.link",
+    ]),
+  ];
 }
 
 async function readIpfs(cid: string, maxBytes: number): Promise<Uint8Array | null> {
-  const response = await fetch(`${gatewayBase()}/ipfs/${cid}`, {
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await Promise.any(
+      gateways().map(async (gateway) => {
+        const bytes = await readFrom(`${gateway}/ipfs/${cid}`, maxBytes, controller.signal);
+        if (bytes === null) throw new Error(`No content from ${gateway}`);
+        return bytes;
+      }),
+    );
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    controller.abort(); // stop the slower gateways
+  }
+}
+
+async function readFrom(
+  url: string,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array | null> {
+  const response = await fetch(url, { signal });
   if (!response.ok || response.body === null) return null;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

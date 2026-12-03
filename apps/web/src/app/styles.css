@@ -2054,6 +2054,23 @@ a.token-card:hover {
   height: 340px;
   margin-top: 20px;
 }
+.chart-canvas-line {
+  padding: 18px 6px 6px 18px;
+  position: relative;
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.chart-canvas-line::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, rgb(17 17 17 / 16%) 1px, transparent 1.4px);
+  background-size: 12px 12px;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+  pointer-events: none;
+}
 .graduation-meter {
   margin-top: 24px;
 }

@@ -61,13 +61,13 @@ export function PriceChart({
         const styles = getComputedStyle(element);
         const color = (name: string, fallback: string) =>
           styles.getPropertyValue(name).trim() || fallback;
-        const ink = color("--ink", "#111111");
         const soft = color("--ink-soft", "#6b6b6b");
         const line = color("--line", "rgba(17,17,17,0.1)");
         const accent = color("--accent", "#fe4701");
         const up = color("--success", "#138a4b");
         const down = color("--danger", "#d63a1f");
 
+        const isLine = kind === "line";
         chart = createChart(element, {
           autoSize: true,
           layout: {
@@ -76,7 +76,11 @@ export function PriceChart({
             fontFamily: styles.fontFamily,
             attributionLogo: true,
           },
-          grid: { vertLines: { color: line }, horzLines: { color: line } },
+          // The line view keeps the original dotted panel, so it draws no grid of its own.
+          grid: {
+            vertLines: { color: line, visible: !isLine },
+            horzLines: { color: line, visible: !isLine },
+          },
           rightPriceScale: { borderVisible: false },
           timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
           crosshair: { vertLine: { color: soft }, horzLine: { color: soft } },
@@ -94,7 +98,9 @@ export function PriceChart({
             lineWidth: 2,
             priceFormat,
             lastValueVisible: true,
-            priceLineColor: ink,
+            priceLineVisible: false,
+            crosshairMarkerBackgroundColor: accent,
+            crosshairMarkerBorderColor: "#ffffff",
           });
           series.setData(
             points.map((point) => ({ time: point.time as never, value: point.value })),
@@ -163,7 +169,10 @@ export function PriceChart({
         </div>
       </div>
       {hasTrades ? (
-        <div className="chart-canvas" ref={container} />
+        <div
+          className={`chart-canvas${kind === "line" ? " chart-canvas-line" : ""}`}
+          ref={container}
+        />
       ) : (
         <div className="chart-empty">
           <strong>{loading ? "Loading trades…" : "No trades yet"}</strong>
