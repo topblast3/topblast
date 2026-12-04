@@ -49,7 +49,7 @@ export const coreContracts: readonly DeployedContract[] = [
     "identityRegistry",
     "Identity registry",
     "Creator identity attestations",
-    "0x28a3A72AfCB3393B80F1842325664136DdDb3610",
+    "0x5e24C033F412870492D922d850Fe7070104b5cA4",
   ),
   contract(
     "feeVaultImplementation",
