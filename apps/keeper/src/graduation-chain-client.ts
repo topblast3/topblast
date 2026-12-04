@@ -17,7 +17,8 @@ export interface GraduationChainClientOptions {
   readonly gasBufferBps: number;
 }
 
-export class GraduationChainClient implements GraduationChainClient {
+/** Viem-backed graduation client; implements the GraduationChainClient port from types.ts. */
+export class EvmGraduationClient implements GraduationChainClient {
   readonly #transport: GraduationTransport;
   readonly #gasBufferBps: number;
   readonly #gasEstimates = new Map<Address, bigint>();

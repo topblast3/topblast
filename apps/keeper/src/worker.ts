@@ -5,7 +5,7 @@ import pg from "pg";
 import { createPublicClient, createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
-import { GraduationChainClient, type GraduationTransport } from "./graduation-chain-client.js";
+import { EvmGraduationClient, type GraduationTransport } from "./graduation-chain-client.js";
 import { GraduationLoop } from "./graduation-loop.js";
 import { PostgresGraduationRepository, type SqlClient } from "./graduation-repository.js";
 import type { KeeperEvent, KeeperReporter } from "./types.js";
@@ -44,7 +44,7 @@ async function startKeeper() {
     workerId: randomUUID(),
     now: () => new Date(),
   });
-  const chain = new GraduationChainClient(
+  const chain = new EvmGraduationClient(
     graduationTransport(publicClient, walletClient, account),
     { gasBufferBps: integerEnvironment("KEEPER_GAS_BUFFER_BPS", 2_000) },
   );

@@ -7,7 +7,7 @@ import {
   AlertingKeeperReporter,
   OperatorBalanceMonitor,
   PostgresGraduationRepository,
-  GraduationChainClient,
+  EvmGraduationClient,
   applyGasBuffer,
   nextRetryAt,
   type BuybackChainClient,
@@ -91,7 +91,7 @@ test("buyback failure remains isolated and produces a typed event", async () => 
 
 test("Robinhood graduation client requires simulation and applies a bounded gas buffer", async () => {
   const transport = new MemoryGraduationTransport();
-  const client = new GraduationChainClient(transport, { gasBufferBps: 2_000 });
+  const client = new EvmGraduationClient(transport, { gasBufferBps: 2_000 });
 
   assert.equal((await client.submitGraduation(CURVE)).ok, false);
   assert.deepEqual(await client.simulateGraduation(CURVE), { ok: true, value: undefined });
@@ -103,13 +103,13 @@ test("Robinhood graduation client requires simulation and applies a bounded gas 
 test("Robinhood graduation client maps RPC and balance failures", async () => {
   const rpcTransport = new MemoryGraduationTransport();
   rpcTransport.readFailure = new Error("request timed out");
-  const rpcClient = new GraduationChainClient(rpcTransport, { gasBufferBps: 2_000 });
+  const rpcClient = new EvmGraduationClient(rpcTransport, { gasBufferBps: 2_000 });
   const rpcResult = await rpcClient.getGraduationState(CURVE);
   assert.equal(rpcResult.ok ? null : rpcResult.failure.code, "rpc-unavailable");
 
   const balanceTransport = new MemoryGraduationTransport();
   balanceTransport.writeFailure = new Error("insufficient funds for gas");
-  const balanceClient = new GraduationChainClient(balanceTransport, { gasBufferBps: 2_000 });
+  const balanceClient = new EvmGraduationClient(balanceTransport, { gasBufferBps: 2_000 });
   await balanceClient.simulateGraduation(CURVE);
   const balanceResult = await balanceClient.submitGraduation(CURVE);
   assert.equal(balanceResult.ok ? null : balanceResult.failure.code, "insufficient-balance");
