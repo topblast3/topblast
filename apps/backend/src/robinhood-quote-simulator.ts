@@ -4,6 +4,7 @@ import type { Address, QuoteRequest, QuoteResponse, TokenRoute } from "@topblast
 
 import type { QuoteSimulation, QuoteSimulator } from "./quote-service.js";
 import type { RouteRepository } from "./route-service.js";
+import { quoteV4 } from "./v4-quote.js";
 
 interface ReadContractRequest {
   readonly address: Address;
@@ -38,11 +39,8 @@ export class RobinhoodQuoteSimulator implements QuoteSimulator {
           route.unavailableReason ?? "Trade route is unavailable",
         );
       }
-      if (route.venue !== "curve") {
-        return unavailable(
-          "post-graduation-quote-unavailable",
-          "Post-graduation quotes are unavailable until fork verification passes",
-        );
+      if (route.venue === "uniswap-v4") {
+        return success(await quoteV4(this.client, request, route));
       }
 
       return request.side === "buy"

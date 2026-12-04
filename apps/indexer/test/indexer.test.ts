@@ -274,3 +274,33 @@ function eventTopics(values: readonly unknown[]): readonly `0x${string}`[] {
   }
   return values as readonly `0x${string}`[];
 }
+
+test("graduated pool ID matches the live $EARTH pool on Robinhood testnet", async () => {
+  const { topblastPoolId } = await import("../src/worker-v4.js");
+  assert.equal(
+    topblastPoolId("0x35fa82B1D0adC9321dbc6801c65Dc804c60Bde2B", {
+      poolManager: "0x8366a39cC670B4001a1121B8F6a443A643e40951",
+      hook: "0x83634A610c43151159574d94b00D4b4FB965A0CC",
+      lpFee: 0,
+      tickSpacing: 60,
+    }),
+    "0x0c1d9f3e651c5ed19a603c30902698cca8d68752f4cff17d2cc5dcda855f0881",
+  );
+});
+
+test("v4 swaps map to trader-facing native amounts after hook fees", async () => {
+  const { v4Trade } = await import("../src/worker-v4.js");
+  // Buy of 1 ETH with 2% hook fees: the pool receives 0.98 ETH.
+  assert.deepEqual(v4Trade(-980n * 10n ** 15n, 5_000n, 100n), {
+    side: "buy",
+    nativeAmount: 10n ** 18n,
+    tokenAmount: 5_000n,
+  });
+  // Sell: the pool pays 1 ETH gross, the trader keeps 0.98 ETH.
+  assert.deepEqual(v4Trade(10n ** 18n, -5_000n, 100n), {
+    side: "sell",
+    nativeAmount: 980n * 10n ** 15n,
+    tokenAmount: 5_000n,
+  });
+  assert.equal(v4Trade(0n, 0n, 100n), null);
+});

@@ -48,6 +48,13 @@ export default defineRailway(() => {
       TOPBLAST_V4_POSITION_MANAGER: "0x58daec3116aae6D93017bAAea7749052E8a04fA7",
       TOPBLAST_V4_UNIVERSAL_ROUTER: "0x8876789976DECBFCbBBe364623c63652db8c0904",
       TOPBLAST_V4_PERMIT2: "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      TOPBLAST_V4_STATE_VIEW: "0xf3334192d15450cDD385C8b70e03F9A6bD9E673B",
+      TOPBLAST_V4_QUOTER: "0x8dc178eFb8111bb0973Dd9D722EBeFF267c98F94",
+      TOPBLAST_V4_LP_FEE: "0",
+      TOPBLAST_V4_TICK_SPACING: "60",
+      // True only after packages/contracts/test/fork/TopBlastUniversalRouterFork.t.sol passes
+      // on this chain (passed on Robinhood testnet, 2026-12-04).
+      TOPBLAST_POST_GRADUATION_EXECUTABLE: "true",
     },
   });
 
@@ -142,6 +149,11 @@ export default defineRailway(() => {
       TOPBLAST_RPC_URL: preserve(),
       TOPBLAST_FACTORY_ADDRESS: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
       TOPBLAST_IDENTITY_REGISTRY_ADDRESS: preserve(),
+      // Post-graduation swaps: PoolManager Swap events of graduated Topblast pools.
+      TOPBLAST_HOOK_ADDRESS: "0x83634A610c43151159574d94b00D4b4FB965A0CC",
+      TOPBLAST_V4_POOL_MANAGER: "0x8366a39cC670B4001a1121B8F6A443A643e40951",
+      TOPBLAST_V4_LP_FEE: "0",
+      TOPBLAST_V4_TICK_SPACING: "60",
     },
   });
 

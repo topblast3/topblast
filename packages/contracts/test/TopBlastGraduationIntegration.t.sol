@@ -49,30 +49,30 @@ contract TopBlastGraduationIntegrationTest is Test {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
 
-    address private constant CREATOR = address(0xC0FFEE);
-    address private constant TREASURY = address(0xA11CE);
-    address private constant BUYBACK_OPERATOR = address(0xB1B1);
-    address private constant KEEPER = address(0x4EE9E4);
-    address private constant TRADER = address(0x7EADE4);
-    address private constant DEAD = 0x000000000000000000000000000000000000dEaD;
-    bytes32 private constant POLICY_ID = keccak256("TOPBLAST_INTEGRATION_PROTECTION_V1");
-    uint24 private constant LP_FEE = 0;
-    int24 private constant TICK_SPACING = 60;
-    uint256 private constant THRESHOLD = 0.62 ether;
-    uint256 private constant VIRTUAL_NATIVE = 0.248 ether;
+    address internal constant CREATOR = address(0xC0FFEE);
+    address internal constant TREASURY = address(0xA11CE);
+    address internal constant BUYBACK_OPERATOR = address(0xB1B1);
+    address internal constant KEEPER = address(0x4EE9E4);
+    address internal constant TRADER = address(0x7EADE4);
+    address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
+    bytes32 internal constant POLICY_ID = keccak256("TOPBLAST_INTEGRATION_PROTECTION_V1");
+    uint24 internal constant LP_FEE = 0;
+    int24 internal constant TICK_SPACING = 60;
+    uint256 internal constant THRESHOLD = 0.62 ether;
+    uint256 internal constant VIRTUAL_NATIVE = 0.248 ether;
 
-    IPoolManager private poolManager;
-    PositionManager private positionManager;
-    PoolSwapTest private v4Router;
-    TopBlastFeeVault private vault;
-    TopBlastLaunchFactory private factory;
-    TopBlastHook private hook;
-    TopBlastV4GraduationAdapter private adapter;
-    TopBlastSwapRouter private curveRouter;
+    IPoolManager internal poolManager;
+    PositionManager internal positionManager;
+    PoolSwapTest internal v4Router;
+    TopBlastFeeVault internal vault;
+    TopBlastLaunchFactory internal factory;
+    TopBlastHook internal hook;
+    TopBlastV4GraduationAdapter internal adapter;
+    TopBlastSwapRouter internal curveRouter;
 
     receive() external payable { }
 
-    function setUp() external {
+    function setUp() public virtual {
         poolManager = IPoolManager(address(new PoolManager(address(this))));
         // Canonical Permit2 bytecode etched at its canonical address (it pins solc 0.8.17).
         address permit2 = new DeployPermit2().deployPermit2();
@@ -192,7 +192,7 @@ contract TopBlastGraduationIntegrationTest is Test {
         assertGt(vault.creatorBalance(CREATOR), creatorFeesBefore + 0.0025 ether);
     }
 
-    function _launch() private returns (address token, TopBlastCurve curve) {
+    function _launch() internal returns (address token, TopBlastCurve curve) {
         vm.deal(CREATOR, 1 ether);
         vm.prank(CREATOR);
         address curveAddress;
@@ -215,13 +215,13 @@ contract TopBlastGraduationIntegrationTest is Test {
         vm.roll(block.number + 1);
     }
 
-    function _buy(address token, address buyer, uint256 amount) private {
+    function _buy(address token, address buyer, uint256 amount) internal {
         vm.deal(buyer, amount);
         vm.prank(buyer);
         curveRouter.buy{ value: amount }(token, buyer, 1, block.timestamp + 60);
     }
 
-    function _poolKey(address token) private view returns (PoolKey memory) {
+    function _poolKey(address token) internal view returns (PoolKey memory) {
         (address currency0, address currency1) =
             token < address(0) ? (token, address(0)) : (address(0), token);
         return PoolKey({
@@ -234,7 +234,7 @@ contract TopBlastGraduationIntegrationTest is Test {
     }
 
     /// @dev Mirrors script/DeployTopblastTestnet.s.sol, with the mainnet curve calibration.
-    function _deployTopblast(address permit2) private {
+    function _deployTopblast(address permit2) internal {
         TopBlastChainConfig chainConfig =
             new TopBlastChainConfig(address(this), TREASURY, _launchConfig());
         TopBlastQuoteRegistry quotes = new TopBlastQuoteRegistry(address(this));

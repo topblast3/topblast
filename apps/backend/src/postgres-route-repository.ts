@@ -1,7 +1,8 @@
-import type {
-  Address,
-  TokenRoute,
-  V4InfrastructureAddresses,
+import {
+  topblastPoolKey,
+  type Address,
+  type TokenRoute,
+  type V4InfrastructureAddresses,
 } from "@topblast/shared";
 
 import type { QueryClient } from "./postgres-identity-repository.js";
@@ -15,6 +16,13 @@ interface RouteRow {
 export interface RouteNetworkConfiguration {
   readonly v4: V4InfrastructureAddresses;
   readonly hook: Address;
+  /** LP fee and tick spacing the graduation adapter seeds pools with. */
+  readonly lpFee: number;
+  readonly tickSpacing: number;
+  /**
+   * TOPBLAST_POST_GRADUATION_EXECUTABLE: true only after the Universal Router fork test
+   * (packages/contracts/test/fork/TopBlastUniversalRouterFork.t.sol) passes on this chain.
+   */
   readonly postGraduationExecutable: boolean;
 }
 
@@ -53,14 +61,24 @@ export class PostgresRouteRepository implements RouteRepository {
 
     const unavailableReason = routeUnavailableReason(
       row.lifecycle_status,
-      network.postGraduationExecutable,
+      network.postGraduationExecutable && isConfigured(network.v4.universalRouter) &&
+        isConfigured(network.v4.quoter),
     );
     return {
       venue: "uniswap-v4",
       token,
+      curve: parseAddress(row.curve_address, "curve"),
       poolManager: network.v4.poolManager,
       universalRouter: network.v4.universalRouter,
+      permit2: network.v4.permit2,
+      quoter: network.v4.quoter,
       hook: network.hook,
+      poolKey: topblastPoolKey({
+        token,
+        hook: network.hook,
+        fee: network.lpFee,
+        tickSpacing: network.tickSpacing,
+      }),
       executable: unavailableReason === null,
       unavailableReason,
     };
@@ -76,6 +94,11 @@ function routeUnavailableReason(lifecycle: string, forkVerified: boolean): strin
   if (lifecycle === "failed") return "Graduation requires operator recovery";
   if (lifecycle !== "graduated") throw new Error("Token row contains an unsupported lifecycle");
   return forkVerified ? null : "Post-graduation routing has not passed fork verification";
+}
+
+/** A zero address means the chain has no such contract configured. */
+function isConfigured(address: Address): boolean {
+  return !/^0x0{40}$/u.test(address);
 }
 
 function parseAddress(value: string, label: string): Address {

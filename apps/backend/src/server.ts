@@ -1,8 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { isSupportedChainId, launchProfileForChain, type Address } from "@topblast/shared";
+import {
+  elysiumMainnetV4,
+  isSupportedChainId,
+  launchProfileForChain,
+  robinhoodMainnetV4,
+  type Address,
+} from "@topblast/shared";
 import { Pool } from "pg";
-import { createPublicClient, http, zeroAddress } from "viem";
+import { createPublicClient, getAddress, http, zeroAddress } from "viem";
 
 import type { DependencyHealth, HealthProbe } from "./health-service.js";
 import { createBackendHandler } from "./http-handler.js";
@@ -47,11 +53,13 @@ const services = createRobinhoodBackendServices({
           positionManager: chain.positionManager,
           universalRouter: chain.universalRouter,
           permit2: chain.permit2,
-          stateView: zeroAddress,
-          quoter: zeroAddress,
+          stateView: chain.stateView,
+          quoter: chain.quoter,
         },
         hook: chain.hook,
-        postGraduationExecutable: false,
+        lpFee: chain.lpFee,
+        tickSpacing: chain.tickSpacing,
+        postGraduationExecutable: chain.postGraduationExecutable,
       },
     ]),
   ),
@@ -215,13 +223,39 @@ function chainConfiguration(chainId: number, suffix: string) {
     hook: addressEnvironment(`TOPBLAST_HOOK_ADDRESS${suffix}`),
     poolManager: addressEnvironment(`TOPBLAST_V4_POOL_MANAGER${suffix}`),
     positionManager: addressEnvironment(`TOPBLAST_V4_POSITION_MANAGER${suffix}`),
-    // Optional: Elysium Testnet has no official Universal Router. Post-graduation routing
-    // stays disabled (postGraduationExecutable: false) either way.
+    // Optional: Elysium Testnet has no official Universal Router. Without one,
+    // post-graduation routing stays disabled whatever the flag below says.
     universalRouter: optionalEnvironment(`TOPBLAST_V4_UNIVERSAL_ROUTER${suffix}`)
       ? addressEnvironment(`TOPBLAST_V4_UNIVERSAL_ROUTER${suffix}`)
       : zeroAddress,
     permit2: addressEnvironment(`TOPBLAST_V4_PERMIT2${suffix}`),
+    stateView: optionalAddressEnvironment(
+      `TOPBLAST_V4_STATE_VIEW${suffix}`,
+      officialV4(chainId)?.stateView,
+    ),
+    quoter: optionalAddressEnvironment(`TOPBLAST_V4_QUOTER${suffix}`, officialV4(chainId)?.quoter),
+    lpFee: integerEnvironment(`TOPBLAST_V4_LP_FEE${suffix}`, 0, 0),
+    tickSpacing: integerEnvironment(`TOPBLAST_V4_TICK_SPACING${suffix}`, 60),
+    // Set true only after the Universal Router fork test
+    // (packages/contracts/test/fork/TopBlastUniversalRouterFork.t.sol) passes on this chain.
+    postGraduationExecutable:
+      process.env[`TOPBLAST_POST_GRADUATION_EXECUTABLE${suffix}`]?.trim() === "true",
   } as const;
+}
+
+/**
+ * Official Uniswap v4 periphery for the chain. Robinhood testnet (46630) serves the same
+ * official Quoter and StateView addresses as mainnet; both were checked for code.
+ */
+function officialV4(chainId: number) {
+  if (chainId === 4_663 || chainId === 46_630) return robinhoodMainnetV4;
+  if (chainId === 99_901) return elysiumMainnetV4;
+  return null;
+}
+
+function optionalAddressEnvironment(name: string, fallback: Address | undefined): Address {
+  if (optionalEnvironment(name)) return addressEnvironment(name);
+  return fallback ?? zeroAddress;
 }
 
 function supportedChainId(chainId: number): number {
@@ -241,17 +275,18 @@ function optionalEnvironment(name: string): string | null {
   return process.env[name]?.trim() || null;
 }
 
-function integerEnvironment(name: string, fallback?: number): number {
+function integerEnvironment(name: string, fallback?: number, minimum = 1): number {
   const raw = process.env[name]?.trim();
   if (!raw && fallback !== undefined) return fallback;
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1)
-    throw new Error(`${name} must be a positive integer`);
+  if (!Number.isSafeInteger(value) || value < minimum)
+    throw new Error(`${name} must be an integer of at least ${minimum}`);
   return value;
 }
 
 function addressEnvironment(name: string): Address {
   const value = requiredEnvironment(name);
   if (!/^0x[a-fA-F0-9]{40}$/u.test(value)) throw new Error(`${name} must be an EVM address`);
-  return value as Address;
+  // Some configured values carry a wrong mixed-case checksum; viem rejects those in calls.
+  return getAddress(value.toLowerCase());
 }

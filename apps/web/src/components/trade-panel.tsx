@@ -10,6 +10,11 @@ import {
 } from "../trade-transaction";
 import type { TokenDetail } from "../token-detail-state";
 import {
+  buildPermit2ApproveTransaction,
+  buildUniversalRouterSwapTransaction,
+  missingSellApprovals,
+} from "../v4-trade-transaction";
+import {
   amountForPercent,
   buyGasReserveWei,
   defaultTradePresets,
@@ -164,6 +169,15 @@ export function TradePanel({
 
   async function submitTrade() {
     if (
+      quoteState.kind === "content" &&
+      wallet.status === "connected" &&
+      token.lifecycle === "graduated" &&
+      quoteState.quote.execution
+    ) {
+      await submitV4Trade(quoteState.quote, wallet.snapshot.account);
+      return;
+    }
+    if (
       quoteState.kind !== "content" ||
       wallet.status !== "connected" ||
       network.swapRouterAddress === null ||
@@ -203,6 +217,80 @@ export function TradePanel({
         ...encoded,
       });
       submittedHash = hash;
+      setTransaction({ kind: "confirming", hash });
+      await walletConnection.waitForTransaction(hash);
+      setTransaction({ kind: "confirmed", hash });
+      setReviewOpen(false);
+      showTransactionResult({ status: "success", title: `${action} confirmed`, hash });
+      setAmount("");
+      setActivePercent(null);
+      setBalanceRefresh((value) => value + 1);
+      onTradeConfirmed?.();
+    } catch (error) {
+      setTransaction({ kind: "error", message: transactionError(error) });
+      setReviewOpen(false);
+      showTransactionResult({
+        status: "failed",
+        title: `${action} failed`,
+        hash: submittedHash,
+        message: transactionFailureMessage(error, transactionError(error)),
+      });
+    }
+  }
+
+  /**
+   * Graduated tokens trade in their Uniswap v4 pool through the official Universal Router.
+   * A sell first approves the token to Permit2 and Permit2 to the router, only where missing.
+   */
+  async function submitV4Trade(quote: TradeQuote, account: `0x${string}`) {
+    const execution = quote.execution;
+    if (!execution) return;
+    const amountIn = BigInt(quote.amountIn);
+    const action = side === "buy" ? "Buy" : "Sell";
+    let submittedHash: `0x${string}` | null = null;
+    const send = async (encoded: { to: `0x${string}`; data: `0x${string}`; value: `0x${string}` }) => {
+      const hash = await walletConnection.sendTransaction({ from: account, ...encoded });
+      submittedHash = hash;
+      return hash;
+    };
+    try {
+      if (!execution.zeroForOne) {
+        const missing = await missingSellApprovals({
+          rpcUrl: network.rpcUrl,
+          account,
+          token: token.address,
+          amount: amountIn,
+          execution,
+        });
+        if (missing.erc20 || missing.permit2) setTransaction({ kind: "approval" });
+        if (missing.erc20) {
+          const hash = await send(
+            buildApprovalTransaction({
+              router: execution.permit2,
+              token: token.address,
+              amount: amountIn,
+            }),
+          );
+          await walletConnection.waitForTransaction(hash);
+          submittedHash = null;
+        }
+        if (missing.permit2) {
+          const hash = await send(
+            buildPermit2ApproveTransaction({ execution, token: token.address, amount: amountIn }),
+          );
+          await walletConnection.waitForTransaction(hash);
+          submittedHash = null;
+        }
+      }
+
+      setTransaction({ kind: "signing" });
+      const hash = await send(
+        buildUniversalRouterSwapTransaction({
+          execution,
+          amountIn,
+          minimumOut: BigInt(quote.limits.minimumOut),
+        }),
+      );
       setTransaction({ kind: "confirming", hash });
       await walletConnection.waitForTransaction(hash);
       setTransaction({ kind: "confirmed", hash });
@@ -397,11 +485,24 @@ export function TradePanel({
         </div>
       ) : null}
       <div className="notice-panel">
-        <strong>Testnet execution is live</strong>
-        <p>
-          Active bonding-curve trades are signed by your wallet and routed through the deployed
-          Topblast router. Post-graduation execution remains locked until its fork gate passes.
-        </p>
+        {token.lifecycle === "graduated" ? (
+          <>
+            <strong>Trading on Uniswap v4</strong>
+            <p>
+              This token has graduated. Trades are signed by your wallet and swapped in its
+              Uniswap v4 pool through the official Uniswap Universal Router. Sells first approve
+              the token to Permit2.
+            </p>
+          </>
+        ) : (
+          <>
+            <strong>Testnet execution is live</strong>
+            <p>
+              Active bonding-curve trades are signed by your wallet and routed through the
+              deployed Topblast router.
+            </p>
+          </>
+        )}
       </div>
       <button
         className={`button trade-submit trade-confirm-${side}`}

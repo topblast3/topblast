@@ -1,12 +1,19 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import curveAbi from "@topblast/contracts/abi/TopBlastCurve.json" with { type: "json" };
 import pg from "pg";
-import { createPublicClient, http, type Address } from "viem";
+import { createPublicClient, getAddress, http, type Address, type Hex } from "viem";
 
-import { indexCurveLog, type RpcLog, type WorkerContext } from "./worker-events.js";
+import { indexCurveLog, tryDecode, type RpcLog, type WorkerContext } from "./worker-events.js";
 import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
+import {
+  graduatedPools,
+  indexV4SwapLog,
+  v4SwapEvent,
+  type V4IndexConfiguration,
+} from "./worker-v4.js";
 
 /** Chain names for logs; one indexer instance follows exactly one chain. */
 const chainNames: Readonly<Record<number, string>> = {
@@ -32,6 +39,9 @@ const factory = address(required("TOPBLAST_FACTORY_ADDRESS"));
 const identityRegistry = environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS?.trim()
   ? address(environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS.trim())
   : null;
+// Optional: with the hook and PoolManager configured, swaps of graduated Topblast pools
+// (PoolManager Swap events filtered by pool ID) are indexed as trades.
+const v4Index = v4Configuration();
 const pool = new pg.Pool({
   connectionString: required("DATABASE_URL"),
   max: Number(environment.INDEXER_DATABASE_POOL_MAX || "5"),
@@ -46,6 +56,10 @@ const workerContext: WorkerContext = {
     const block = await rpc.getBlock({ blockNumber });
     return new Date(Number(block.timestamp) * 1_000);
   },
+};
+const v4WorkerContext = {
+  ...workerContext,
+  getTransactionSender: async (hash: Hex) => (await rpc.getTransaction({ hash })).from,
 };
 
 const rpcChainId = await rpc.getChainId();
@@ -94,6 +108,7 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
       : rpc.getLogs({ address: identityRegistry, fromBlock, toBlock }),
   ]);
   const curveLogs = await fetchCurveLogs(launchLogs, fromBlock, toBlock);
+  const v4 = await fetchV4SwapLogs(curveLogs, fromBlock, toBlock);
   const client = await pool.connect();
 
   try {
@@ -101,6 +116,7 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
     for (const log of launchLogs) await indexLaunchLog(client, log, workerContext);
     for (const log of curveLogs) await indexCurveLog(client, log, workerContext);
     for (const log of identityLogs) await indexIdentityLog(client, log, workerContext);
+    for (const log of v4.logs) await indexV4SwapLog(client, log, v4.pools, v4WorkerContext);
     await persistBlockCheckpoint(client, toBlock, finalBlock);
     await client.query("commit");
   } catch (error) {
@@ -119,6 +135,36 @@ async function fetchCurveLogs(launchLogs: readonly RpcLog[], fromBlock: bigint, 
   }
   if (curves.size === 0) return [];
   return rpc.getLogs({ address: [...curves], fromBlock, toBlock });
+}
+
+const poolIdsPerRequest = 100;
+
+async function fetchV4SwapLogs(curveLogs: readonly RpcLog[], fromBlock: bigint, toBlock: bigint) {
+  const empty = { logs: [] as RpcLog[], pools: new Map() };
+  if (v4Index === null) return empty;
+  // Curves graduating in this batch are not yet marked in the database.
+  const graduating = curveLogs
+    .filter((log) => {
+      const name = tryDecode(curveAbi, log)?.eventName;
+      return name === "Graduated" || name === "GraduationThresholdReached";
+    })
+    .map((log) => log.address);
+  const pools = await graduatedPools(pool, chainId, v4Index, graduating);
+  if (pools.length === 0) return empty;
+
+  const logs: RpcLog[] = [];
+  for (let start = 0; start < pools.length; start += poolIdsPerRequest) {
+    const ids = pools.slice(start, start + poolIdsPerRequest).map((item) => item.poolId);
+    const found = await rpc.getLogs({
+      address: v4Index.poolManager,
+      event: v4SwapEvent,
+      args: { id: ids },
+      fromBlock,
+      toBlock,
+    });
+    logs.push(...(found as unknown as RpcLog[]));
+  }
+  return { logs, pools: new Map(pools.map((item) => [item.poolId.toLowerCase(), item])) };
 }
 
 async function persistBlockCheckpoint(
@@ -175,6 +221,10 @@ function chainScopedEnvironment(
     "TOPBLAST_FACTORY_ADDRESS",
     "TOPBLAST_IDENTITY_REGISTRY_ADDRESS",
     "TOPBLAST_DEPLOYMENT_BLOCK",
+    "TOPBLAST_HOOK_ADDRESS",
+    "TOPBLAST_V4_POOL_MANAGER",
+    "TOPBLAST_V4_LP_FEE",
+    "TOPBLAST_V4_TICK_SPACING",
   ];
   const robinhood = chain === 46_630 || chain === 4_663;
   const scoped: Record<string, string> = { ...source };
@@ -205,6 +255,21 @@ function startBlock(chain: number): bigint {
   throw new Error("TOPBLAST_DEPLOYMENT_BLOCK is required for this chain");
 }
 
+function v4Configuration(): V4IndexConfiguration | null {
+  const hook = environment.TOPBLAST_HOOK_ADDRESS?.trim();
+  const poolManager = environment.TOPBLAST_V4_POOL_MANAGER?.trim();
+  if (!hook || !poolManager) {
+    console.log("Post-graduation swap indexing is off: set TOPBLAST_HOOK_ADDRESS and TOPBLAST_V4_POOL_MANAGER");
+    return null;
+  }
+  const lpFee = Number(environment.TOPBLAST_V4_LP_FEE?.trim() || "0");
+  const tickSpacing = Number(environment.TOPBLAST_V4_TICK_SPACING?.trim() || "60");
+  if (!Number.isSafeInteger(lpFee) || lpFee < 0 || !Number.isSafeInteger(tickSpacing) || tickSpacing < 1) {
+    throw new Error("TOPBLAST_V4_LP_FEE and TOPBLAST_V4_TICK_SPACING must be integers");
+  }
+  return { hook: address(hook), poolManager: address(poolManager), lpFee, tickSpacing };
+}
+
 function required(name: string): string {
   const value = environment[name]?.trim();
   if (!value) throw new Error(`${name} is required`);
@@ -213,7 +278,8 @@ function required(name: string): string {
 
 function address(value: string): Address {
   if (!/^0x[a-fA-F0-9]{40}$/u.test(value)) throw new Error("Invalid EVM address");
-  return value as Address;
+  // Normalize the checksum: some configured values carry a wrong mixed-case checksum.
+  return getAddress(value.toLowerCase());
 }
 
 function parseEnvironment(source: string): Record<string, string> {

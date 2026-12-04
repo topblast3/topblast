@@ -70,6 +70,10 @@ test("post-graduation route stays unavailable until explicitly executable", asyn
     token: address,
     poolManager: address,
     universalRouter: address,
+    permit2: address,
+    quoter: address,
+    curve: address,
+    poolKey: { currency0: address, currency1: address, fee: 0, tickSpacing: 60, hooks: address },
     hook: address,
     executable: false,
     unavailableReason: "Fork verification has not passed",
@@ -109,6 +113,8 @@ test("Postgres route repository keeps graduated routing behind the fork gate", a
         quoter: address,
       },
       hook: address,
+      lpFee: 0,
+      tickSpacing: 60,
       postGraduationExecutable: false,
     },
   });
@@ -120,6 +126,106 @@ test("Postgres route repository keeps graduated routing behind the fork gate", a
     route?.venue === "uniswap-v4" && route.unavailableReason,
     "Post-graduation routing has not passed fork verification",
   );
+});
+
+test("Postgres route repository opens a fork-verified graduated route with its pool key", async () => {
+  const token = "0x0000000000000000000000000000000000000003" as Address;
+  const hook = "0x0000000000000000000000000000000000000004" as Address;
+  const database: QueryClient = {
+    query: async <Row>() =>
+      [
+        {
+          curve_address: "0x0000000000000000000000000000000000000002",
+          lifecycle_status: "graduated",
+        },
+      ] as unknown as readonly Row[],
+  };
+  const network = {
+    v4: {
+      poolManager: address,
+      positionManager: address,
+      universalRouter: address,
+      permit2: address,
+      stateView: address,
+      quoter: address,
+    },
+    hook,
+    lpFee: 0,
+    tickSpacing: 60,
+    postGraduationExecutable: true,
+  };
+  const route = await new PostgresRouteRepository(database, { 46_630: network }).resolve(
+    46_630,
+    token,
+  );
+  assert.equal(route?.executable, true);
+  assert.deepEqual(route?.venue === "uniswap-v4" && route.poolKey, {
+    currency0: "0x0000000000000000000000000000000000000000",
+    currency1: token,
+    fee: 0,
+    tickSpacing: 60,
+    hooks: hook,
+  });
+
+  const noQuoter = await new PostgresRouteRepository(database, {
+    46_630: { ...network, v4: { ...network.v4, quoter: `0x${"0".repeat(40)}` as Address } },
+  }).resolve(46_630, token);
+  assert.equal(noQuoter?.executable, false);
+});
+
+test("Robinhood quote simulator prices graduated tokens with the V4 Quoter", async () => {
+  const curve = "0x0000000000000000000000000000000000000002" as Address;
+  const token = "0x0000000000000000000000000000000000000003" as Address;
+  const calls: { functionName: string; args?: readonly unknown[] }[] = [];
+  const client = {
+    readContract: async (request: {
+      readonly functionName: string;
+      readonly args?: readonly unknown[];
+    }) => {
+      calls.push(request);
+      if (request.functionName === "quoteExactInputSingle") return [9_800n, 120_000n];
+      if (request.functionName === "creatorFeeBps") return 100;
+      throw new Error("Unexpected contract read");
+    },
+  };
+  const poolKey = {
+    currency0: "0x0000000000000000000000000000000000000000" as Address,
+    currency1: token,
+    fee: 0,
+    tickSpacing: 60,
+    hooks: address,
+  };
+  const simulator = new RobinhoodQuoteSimulator(client, {
+    resolve: async () => ({
+      venue: "uniswap-v4",
+      token,
+      curve,
+      poolManager: address,
+      universalRouter: address,
+      permit2: address,
+      quoter: address,
+      hook: address,
+      poolKey,
+      executable: true,
+      unavailableReason: null,
+    }),
+  });
+
+  const buy = await simulator.simulate({ ...quoteRequest(10_000n), token });
+  assert.equal(buy.ok && buy.quote.amountOut, 9_800n);
+  assert.equal(buy.ok && buy.quote.protocolFee, 100n);
+  assert.equal(buy.ok && buy.quote.creatorFee, 100n);
+  assert.equal(buy.ok && buy.quote.limits.minimumOut, 9_702n);
+  assert.equal(buy.ok && buy.quote.execution?.zeroForOne, true);
+  assert.deepEqual(buy.ok && buy.quote.execution?.poolKey, poolKey);
+  assert.deepEqual(calls[0]?.args, [
+    { poolKey, zeroForOne: true, exactAmount: 10_000n, hookData: "0x" },
+  ]);
+
+  const sell = await simulator.simulate({ ...quoteRequest(10_000n), token, side: "sell" });
+  // 9 800 net = 10 000 gross minus 2% hook fees.
+  assert.equal(sell.ok && sell.quote.protocolFee, 100n);
+  assert.equal(sell.ok && sell.quote.execution?.zeroForOne, false);
 });
 
 test("Robinhood quote simulator maps curve fees, limits, and recipient protection", async () => {
@@ -197,6 +303,10 @@ test("Robinhood quote simulator fails closed for RPC and post-graduation routes"
         token: address,
         poolManager: address,
         universalRouter: address,
+        permit2: address,
+        quoter: address,
+        curve: address,
+        poolKey: { currency0: address, currency1: address, fee: 0, tickSpacing: 60, hooks: address },
         hook: address,
         executable: false,
         unavailableReason: "Fork verification is pending",

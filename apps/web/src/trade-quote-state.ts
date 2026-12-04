@@ -1,4 +1,5 @@
 import { subscriptUnits } from "./number-format";
+import type { V4SwapExecution } from "./v4-trade-transaction";
 
 export interface TradeQuote {
   readonly amountIn: string;
@@ -13,6 +14,8 @@ export interface TradeQuote {
   };
   readonly willRevert: boolean;
   readonly revertReason: string | null;
+  /** Present for a graduated token: execute through the official Universal Router. */
+  readonly execution?: V4SwapExecution;
 }
 
 export function parseDecimalUnits(value: string, decimals = 18): bigint | null {
