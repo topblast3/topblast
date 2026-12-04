@@ -47,6 +47,7 @@ const pool = new pg.Pool({
   max: Number(environment.INDEXER_DATABASE_POOL_MAX || "5"),
   ssl: { rejectUnauthorized: false },
 });
+const poolIdsPerRequest = 100;
 const rpc = createPublicClient({ transport: http(rpcUrl) });
 const workerContext: WorkerContext = {
   chainId,
@@ -136,8 +137,6 @@ async function fetchCurveLogs(launchLogs: readonly RpcLog[], fromBlock: bigint, 
   if (curves.size === 0) return [];
   return rpc.getLogs({ address: [...curves], fromBlock, toBlock });
 }
-
-const poolIdsPerRequest = 100;
 
 async function fetchV4SwapLogs(curveLogs: readonly RpcLog[], fromBlock: bigint, toBlock: bigint) {
   const empty = { logs: [] as RpcLog[], pools: new Map() };
