@@ -12,6 +12,7 @@ import {
   type LinePoint,
   marketCapPoints,
 } from "../token-chart-state";
+import { useNetwork } from "./network-provider";
 import { useEthUsd } from "./use-eth-usd";
 
 type ChartKind = "line" | "candle";
@@ -29,8 +30,8 @@ const intervals = [
 
 /**
  * Market cap or price chart built from confirmed trades, drawn with TradingView
- * Lightweight Charts, as a line or as candles. Values are shown in USD when the ETH
- * price is known, otherwise in ETH. `currentMarketCap` (ETH) extends the line to now.
+ * Lightweight Charts, as a line or as candles. Values are shown in USD when the native
+ * currency price is known, otherwise in ETH or HYPE. `currentMarketCap` extends the line to now.
  */
 export function PriceChart({
   trades,
@@ -44,6 +45,7 @@ export function PriceChart({
   const [kind, setKind] = useState<ChartKind>("line");
   const [metric, setMetric] = useState<ChartMetric>("mcap");
   const ethUsd = useEthUsd();
+  const { network } = useNetwork();
   const [interval, setCandleSeconds] = useState<number>(300);
   const container = useRef<HTMLDivElement>(null);
 
@@ -168,7 +170,7 @@ export function PriceChart({
           <h2 id="chart-title">{metric === "price" ? "Price" : "Market cap"}</h2>
           <p>
             {metric === "price" ? "Per token" : "Fully diluted, 1B supply"}, in{" "}
-            {ethUsd === null ? "ETH" : "USD"}, built from confirmed curve and pool trades.
+            {ethUsd === null ? network.nativeCurrency.symbol : "USD"}, built from confirmed curve and pool trades.
           </p>
         </div>
         <div className="chart-controls">

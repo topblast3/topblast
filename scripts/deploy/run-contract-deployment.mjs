@@ -9,19 +9,39 @@ const workspaceRoot = process.cwd();
 const stage = process.argv[2];
 const broadcast = process.argv.includes("--broadcast");
 const launchCanaries = process.argv.includes("--launch-canaries");
+// Elysium Testnet only: deploy Uniswap v4 first, since Uniswap has no official deployment there.
+const deployUniswapV4 = process.argv.includes("--deploy-uniswap-v4");
+// One .env.testnet holds every chain. Robinhood uses the plain names; `--chain elysium` reads
+// the same names with a _99801 suffix (TOPBLAST_RPC_URL_99801) and never the Robinhood values.
+const chainFlag = process.argv.indexOf("--chain");
+const chain = chainFlag === -1 ? "robinhood" : process.argv[chainFlag + 1];
+const chains = {
+  robinhood: { name: "Robinhood testnet", chainId: "46630", suffix: null },
+  elysium: { name: "Elysium testnet", chainId: "99801", suffix: "_99801" },
+};
 
 if (stage !== "testnet") {
-  fail("Only the reviewed Robinhood testnet deployment flow is currently available");
+  fail("Only the reviewed testnet deployment flows are currently available");
 }
+if (!Object.hasOwn(chains, chain)) fail("--chain must be robinhood or elysium");
+const target = chains[chain];
+if (deployUniswapV4 && chain !== "elysium") fail("--deploy-uniswap-v4 is only for Elysium testnet");
 
-const environmentPath = path.join(workspaceRoot, `.env.${stage}`);
-const environment = parseEnvironment(await readFile(environmentPath, "utf8"));
+const environmentFile = `.env.${stage}`;
+const environmentPath = path.join(workspaceRoot, environmentFile);
+const environment = chainEnvironment(
+  parseEnvironment(await readFile(environmentPath, "utf8")),
+  target,
+);
 await requirePrivateFile(environmentPath);
-validateTestnetEnvironment(environment);
+if (deployUniswapV4) validateUniswapV4Environment(environment);
+else validateTestnetEnvironment(environment);
 
-const scriptTarget = launchCanaries
-  ? "script/LaunchRobinhoodTestTokens.s.sol:LaunchRobinhoodTestTokens"
-  : "script/DeployRobinhoodTestnet.s.sol:DeployRobinhoodTestnet";
+const scriptTarget = deployUniswapV4
+  ? "script/DeployUniswapV4Testnet.s.sol:DeployUniswapV4Testnet"
+  : launchCanaries
+    ? "script/LaunchTopblastTestTokens.s.sol:LaunchTopblastTestTokens"
+    : "script/DeployTopblastTestnet.s.sol:DeployTopblastTestnet";
 const forgeArguments = [
   "script",
   scriptTarget,
@@ -31,19 +51,20 @@ const forgeArguments = [
 ];
 if (broadcast) forgeArguments.splice(-1, 0, "--broadcast");
 
+const action = deployUniswapV4
+  ? "Uniswap v4 deployment"
+  : launchCanaries
+    ? "canary launch"
+    : "deployment";
 console.log(
   broadcast
-    ? launchCanaries
-      ? "Starting reviewed Robinhood testnet canary launch broadcast"
-      : "Starting reviewed Robinhood testnet deployment broadcast"
-    : launchCanaries
-      ? "Starting Robinhood testnet canary launch preflight without broadcast"
-      : "Starting Robinhood testnet deployment preflight without broadcast",
+    ? `Starting reviewed ${target.name} ${action} broadcast`
+    : `Starting ${target.name} ${action} preflight without broadcast`,
 );
 
 const child = spawn("forge", forgeArguments, {
   cwd: path.join(workspaceRoot, "packages/contracts"),
-  env: { ...process.env, ...environment },
+  env: { ...withoutTopblastVariables(process.env), ...environment },
   stdio: "inherit",
 });
 
@@ -52,6 +73,22 @@ child.once("exit", (code, signal) => {
   if (signal) fail(`Foundry stopped after receiving ${signal}`);
   process.exitCode = code ?? 1;
 });
+
+/**
+ * For a suffixed chain, every TOPBLAST_ value comes from its suffixed key; plain TOPBLAST_ keys
+ * (the Robinhood values) are dropped so they cannot be broadcast on the wrong chain.
+ */
+function chainEnvironment(values, chainTarget) {
+  if (chainTarget.suffix === null) return values;
+  const resolved = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (key.endsWith(chainTarget.suffix)) resolved[key.slice(0, -chainTarget.suffix.length)] = value;
+    else if (!key.startsWith("TOPBLAST_")) resolved[key] = value;
+  }
+  resolved.TOPBLAST_NETWORK = values.TOPBLAST_NETWORK;
+  resolved.TOPBLAST_CHAIN_ID = chainTarget.chainId;
+  return resolved;
+}
 
 function parseEnvironment(source) {
   const values = {};
@@ -105,11 +142,21 @@ function validateTestnetEnvironment(environment) {
   validateWalletPair(environment, "TOPBLAST_BUYBACK_OPERATOR", false);
   validateWalletPair(environment, "TOPBLAST_ATTESTER", false);
 
-  if (environment.TOPBLAST_NETWORK !== "testnet" || environment.TOPBLAST_CHAIN_ID !== "46630") {
-    fail(".env.testnet must select Robinhood testnet chain ID 46630");
+  if (environment.TOPBLAST_NETWORK !== "testnet" || environment.TOPBLAST_CHAIN_ID !== target.chainId) {
+    fail(`${environmentFile} must select ${target.name} chain ID ${target.chainId}`);
   }
   if (!/^(?:0x)?[a-fA-F0-9]{64}$/u.test(environment.TOPBLAST_DEPLOYER_PRIVATE_KEY)) {
     fail("TOPBLAST_DEPLOYER_PRIVATE_KEY must be a 32-byte hexadecimal private key");
+  }
+}
+
+function validateUniswapV4Environment(environment) {
+  requireValue(environment, "TOPBLAST_DEPLOYER_PRIVATE_KEY");
+  requireHttpsUrl(environment, "TOPBLAST_RPC_URL");
+  requireAddress(environment, "TOPBLAST_V4_PERMIT2");
+  validateWalletPair(environment, "TOPBLAST_DEPLOYER", true);
+  if (environment.TOPBLAST_NETWORK !== "testnet" || environment.TOPBLAST_CHAIN_ID !== target.chainId) {
+    fail(`${environmentFile} must select ${target.name} chain ID ${target.chainId}`);
   }
 }
 
@@ -131,7 +178,7 @@ function validateWalletPair(environment, prefix, required) {
 }
 
 function requireValue(environment, key) {
-  if (!environment[key]) fail(`${key} is required in .env.${stage}`);
+  if (!environment[key]) fail(`${key}${target.suffix ?? ""} is required in ${environmentFile}`);
 }
 
 function requireAddress(environment, key) {
@@ -155,4 +202,9 @@ function requireHttpsUrl(environment, key) {
 function fail(message) {
   console.error(message);
   process.exit(1);
+}
+
+/** Shell TOPBLAST_ variables are ignored so only the reviewed .env file reaches Foundry. */
+function withoutTopblastVariables(values) {
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith("TOPBLAST_")));
 }

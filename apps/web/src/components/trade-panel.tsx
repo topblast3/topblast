@@ -158,8 +158,9 @@ export function TradePanel({
     walletReady,
   ]);
 
-  const inputSymbol = side === "buy" ? "ETH" : token.symbol;
-  const outputSymbol = side === "buy" ? token.symbol : "ETH";
+  const native = network.nativeCurrency.symbol;
+  const inputSymbol = side === "buy" ? native : token.symbol;
+  const outputSymbol = side === "buy" ? token.symbol : native;
 
   async function submitTrade() {
     if (
@@ -269,11 +270,11 @@ export function TradePanel({
             <p className="swap-warning swap-warning-error" role="alert" id="trade-amount-error">
               Insufficient {inputSymbol} balance. You have{" "}
               {formatBalance(inputBalance, inputSymbol)}
-              {side === "buy" ? ", and need a little ETH left for gas." : "."}
+              {side === "buy" ? `, and need a little ${native} left for gas.` : "."}
             </p>
           ) : lowGas ? (
             <p className="swap-warning" role="status">
-              Keep at least 0.0002 ETH for gas, or the transaction may fail. Use Max to leave it
+              Keep at least 0.0002 {native} for gas, or the transaction may fail. Use Max to leave it
               automatically.
             </p>
           ) : null}
@@ -366,9 +367,9 @@ export function TradePanel({
         </div>
       </div>
       <div className="quote-summary" aria-live="polite">
-        <QuoteRow label="Protocol fee" value={feeValue(quoteState, "protocolFee")} />
-        <QuoteRow label="Creator fee" value={feeValue(quoteState, "creatorFee")} />
-        <QuoteRow label="Launch protection" value={protectionValue(quoteState, protectionStatus)} />
+        <QuoteRow label="Protocol fee" value={feeValue(quoteState, "protocolFee", native)} />
+        <QuoteRow label="Creator fee" value={feeValue(quoteState, "creatorFee", native)} />
+        <QuoteRow label="Launch protection" value={protectionValue(quoteState, protectionStatus, native)} />
         <QuoteRow
           label="Route"
           value={
@@ -532,14 +533,22 @@ function minimumValue(state: QuoteState, symbol: string): string {
   return `${formatDecimalUnits(state.quote.limits.minimumOut)} ${symbol}`;
 }
 
-function feeValue(state: QuoteState, field: "protocolFee" | "creatorFee"): string {
+function feeValue(
+  state: QuoteState,
+  field: "protocolFee" | "creatorFee",
+  native: string,
+): string {
   if (state.kind !== "content") return "—";
-  return `${formatDecimalUnits(state.quote[field])} ETH`;
+  return `${formatDecimalUnits(state.quote[field])} ${native}`;
 }
 
-function protectionValue(state: QuoteState, status: ProtectionStatus | null): string {
+function protectionValue(
+  state: QuoteState,
+  status: ProtectionStatus | null,
+  native: string,
+): string {
   if (state.kind === "content" && state.quote.protectionTax !== "0") {
-    return `${formatDecimalUnits(state.quote.protectionTax)} ETH`;
+    return `${formatDecimalUnits(state.quote.protectionTax)} ${native}`;
   }
   if (status === null) return "—";
   if (!status.active) return "Ended";

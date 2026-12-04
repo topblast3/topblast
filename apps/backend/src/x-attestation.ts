@@ -31,6 +31,7 @@ export interface AttesterConfiguration {
 
 export interface AttestationChallenge {
   readonly account: Address;
+  readonly chainId: number;
   readonly nonce: string;
   readonly message: string;
   readonly expiresAt: number;
@@ -40,6 +41,13 @@ export type AttestationOutcome =
   | { readonly status: "attested"; readonly transactionHash: Hex; readonly expiresAt: number }
   | { readonly status: "already-attested"; readonly expiresAt: number };
 
+const networkNames: Readonly<Record<number, string>> = {
+  4_663: "Robinhood Chain",
+  46_630: "Robinhood Chain Testnet",
+  99_901: "Elysium",
+  99_801: "Elysium Testnet",
+};
+
 /** The exact text the creator's wallet signs; it binds the X account, wallet, chain and nonce. */
 export function attestationMessage(input: {
   handle: string;
@@ -48,7 +56,7 @@ export function attestationMessage(input: {
   nonce: string;
   issuedAt: Date;
 }): string {
-  const network = input.chainId === 4_663 ? "Robinhood Chain" : "Robinhood Chain Testnet";
+  const network = networkNames[input.chainId] ?? `chain ${input.chainId}`;
   return [
     "Topblast creator identity",
     "",
@@ -71,6 +79,7 @@ export function createChallenge(
 ): AttestationChallenge {
   return {
     account,
+    chainId,
     nonce,
     message: attestationMessage({ handle, account, chainId, nonce, issuedAt: now }),
     expiresAt: now.getTime() + challengeTtlMs,

@@ -44,8 +44,8 @@ test("deployment metadata matches the bootstrap record and web network", async (
     testnetDeployment.successfulTransactionCount,
     bootstrap.verification.successfulReceiptCount,
   );
-  assert.equal(testnetDeployment.explorerUrl, webNetworks.testnet.explorerUrl);
-  assert.equal(asRecord(coreContracts).factory, webNetworks.testnet.factoryAddress);
+  assert.equal(testnetDeployment.explorerUrl, webNetworks["robinhood-testnet"].explorerUrl);
+  assert.equal(asRecord(coreContracts).factory, webNetworks["robinhood-testnet"].factoryAddress);
 });
 
 test("explorer links and short addresses are formatted", () => {

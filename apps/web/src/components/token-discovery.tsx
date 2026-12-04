@@ -167,12 +167,12 @@ export function TokenDiscovery({
                   title={
                     token.marketCapWei === null || token.marketCapWei === undefined
                       ? undefined
-                      : formatEth(token.marketCapWei)
+                      : formatEth(token.marketCapWei, network.nativeCurrency.symbol)
                   }
                 >
                   {token.marketCapWei === null || token.marketCapWei === undefined
                     ? "—"
-                    : formatMarketCap(token.marketCapWei, ethUsd)}
+                    : formatMarketCap(token.marketCapWei, ethUsd, network.nativeCurrency.symbol)}
                 </dd>
               </div>
               <VolumeStat activity={tokenActivity} loading={activity === null} />
@@ -203,6 +203,7 @@ function VolumeStat({
   activity,
   loading: isLoading,
 }: Readonly<{ activity: TokenActivity | undefined; loading: boolean }>) {
+  const native = useNetwork().network.nativeCurrency.symbol;
   if (isLoading) {
     return (
       <div>
@@ -215,7 +216,7 @@ function VolumeStat({
     return (
       <div>
         <dt>Volume 24h</dt>
-        <dd>{formatEth(0n)}</dd>
+        <dd>{formatEth(0n, native)}</dd>
       </div>
     );
   }
@@ -223,7 +224,7 @@ function VolumeStat({
     return (
       <div>
         <dt>Volume 24h</dt>
-        <dd title={`${activity.trades24h} trades in the last 24 hours`}>{formatEth(activity.volume24hWei)}</dd>
+        <dd title={`${activity.trades24h} trades in the last 24 hours`}>{formatEth(activity.volume24hWei, native)}</dd>
       </div>
     );
   }
@@ -232,7 +233,7 @@ function VolumeStat({
     <div>
       <dt>Volume · last active 24h</dt>
       <dd title={`No trades in the last 24 hours. Last trade ${lastTrade.toLocaleString()}`}>
-        {formatEth(activity.lastActiveVolumeWei)}
+        {formatEth(activity.lastActiveVolumeWei, native)}
       </dd>
     </div>
   );

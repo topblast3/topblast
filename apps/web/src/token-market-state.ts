@@ -18,12 +18,15 @@ export function curvePriceWei(
 }
 
 /**
- * Virtual ETH reserve each curve starts with, per chain. Mirrors
- * packages/shared/src/launch-profile.ts (testnet 0.04 ETH, mainnet 0.248 ETH).
+ * Virtual native reserve each curve starts with, per chain. Mirrors
+ * packages/shared/src/launch-profile.ts: Robinhood testnet 0.04 ETH, mainnet 0.248 ETH;
+ * Elysium testnet 1.2 HYPE, mainnet 7.2 HYPE.
  */
 const launchVirtualNativeWei: Readonly<Record<number, bigint>> = {
   46_630: 40_000_000_000_000_000n,
   4_663: 248_000_000_000_000_000n,
+  99_801: 1_200_000_000_000_000_000n,
+  99_901: 7_200_000_000_000_000_000n,
 };
 
 /** Market cap in wei from the indexed ETH raised, without an RPC read. */
@@ -43,8 +46,8 @@ export function marketCapWei(priceWei: bigint): bigint {
  * Market cap for display: compact US dollars ($850, $1.2K, $3.4M) when the ETH
  * price is known, otherwise ETH.
  */
-export function formatMarketCap(wei: bigint, ethUsd: number | null): string {
-  if (ethUsd === null) return formatEth(wei);
+export function formatMarketCap(wei: bigint, ethUsd: number | null, symbol = "ETH"): string {
+  if (ethUsd === null) return formatEth(wei, symbol);
   return formatUsdCompact((Number(wei) / 1e18) * ethUsd);
 }
 
@@ -71,19 +74,22 @@ export function formatUsdCompact(usd: number): string {
  * ETH price; very small values use the subscript form from formatEth, so
  * 0.00000000008025 ETH becomes 0.0₁₀8025 ETH.
  */
-export function formatEthPrice(wei: bigint): string {
-  return formatEth(wei);
+export function formatEthPrice(wei: bigint, symbol = "ETH"): string {
+  return formatEth(wei, symbol);
 }
 
 /** Full decimal ETH value, for tooltips and copying. */
-export function formatEthFull(wei: bigint): string {
+export function formatEthFull(wei: bigint, symbol = "ETH"): string {
   const whole = wei / 10n ** 18n;
   const fraction = (wei % 10n ** 18n).toString().padStart(18, "0").replace(/0+$/u, "");
-  return `${whole}${fraction ? `.${fraction}` : ""} ETH`;
+  return `${whole}${fraction ? `.${fraction}` : ""} ${symbol}`;
 }
 
-/** Formats a wei amount as ETH with significant digits kept for very small prices. */
-export function formatEth(wei: bigint): string {
+/**
+ * Formats a wei amount in the chain's native currency (ETH on Robinhood, HYPE on Elysium)
+ * with significant digits kept for very small prices.
+ */
+export function formatEth(wei: bigint, symbol = "ETH"): string {
   const negative = wei < 0n;
   const value = negative ? -wei : wei;
   const whole = value / 10n ** 18n;
@@ -97,7 +103,7 @@ export function formatEth(wei: bigint): string {
     const firstDigit = fraction.search(/[1-9]/u);
     text = firstDigit === -1 ? "0" : `0.${fraction.slice(0, firstDigit + 4)}`.replace(/0+$/u, "");
   }
-  return `${negative ? "-" : ""}${text} ETH`;
+  return `${negative ? "-" : ""}${text} ${symbol}`;
 }
 
 export interface HolderBalance {

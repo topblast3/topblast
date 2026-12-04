@@ -31,7 +31,12 @@ export class PostgresIdentityRepository implements IdentityRepository {
 }
 
 function identityRecord(row: IdentityRow): IdentityRecord {
-  if (row.chain_id !== 4_663 && row.chain_id !== 46_630) {
+  if (
+    row.chain_id !== 4_663 &&
+    row.chain_id !== 46_630 &&
+    row.chain_id !== 99_901 &&
+    row.chain_id !== 99_801
+  ) {
     throw new Error("Identity row contains an unsupported chain ID");
   }
   return {

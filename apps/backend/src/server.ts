@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import type { Address } from "@topblast/shared";
+import { isSupportedChainId, launchProfileForChain, type Address } from "@topblast/shared";
 import { Pool } from "pg";
 import { createPublicClient, http, zeroAddress } from "viem";
 
@@ -17,6 +17,12 @@ const databasePool = new Pool({
   ssl: configuration.databaseSsl ? { rejectUnauthorized: false } : undefined,
 });
 const rpcClient = createPublicClient({ transport: http(configuration.rpcUrl) });
+const additionalRpcClients = Object.fromEntries(
+  configuration.additionalChains.map((chain) => [
+    chain.chainId,
+    createPublicClient({ transport: http(chain.rpcUrl) }),
+  ]),
+);
 const database = {
   async query<Row>(text: string, values: readonly unknown[] = []): Promise<readonly Row[]> {
     const result = await databasePool.query(text, [...values]);
@@ -26,21 +32,29 @@ const database = {
 const services = createRobinhoodBackendServices({
   database,
   contractReader: rpcClient,
-  healthProbes: [databaseProbe(databasePool), rpcProbe(rpcClient)],
-  routeNetworks: {
-    [configuration.chainId]: {
-      v4: {
-        poolManager: configuration.poolManager,
-        positionManager: configuration.positionManager,
-        universalRouter: configuration.universalRouter,
-        permit2: configuration.permit2,
-        stateView: zeroAddress,
-        quoter: zeroAddress,
+  contractReaders: additionalRpcClients,
+  healthProbes: [
+    databaseProbe(databasePool),
+    rpcProbe(rpcClient),
+    ...Object.values(additionalRpcClients).map(rpcProbe),
+  ],
+  routeNetworks: Object.fromEntries(
+    [configuration, ...configuration.additionalChains].map((chain) => [
+      chain.chainId,
+      {
+        v4: {
+          poolManager: chain.poolManager,
+          positionManager: chain.positionManager,
+          universalRouter: chain.universalRouter,
+          permit2: chain.permit2,
+          stateView: zeroAddress,
+          quoter: zeroAddress,
+        },
+        hook: chain.hook,
+        postGraduationExecutable: false,
       },
-      hook: configuration.hook,
-      postGraduationExecutable: false,
-    },
-  },
+    ]),
+  ),
 });
 const handle = createBackendHandler(services);
 const xOAuthEnabled = process.env.X_OAUTH_ENABLED !== "false";
@@ -51,7 +65,13 @@ const handleLaunchCapability = createLaunchCapabilityHandler({
   xRedirectUri: xOAuthEnabled ? optionalEnvironment("X_REDIRECT_URI") : null,
   webBaseUrl: requiredEnvironment("TOPBLAST_WEB_URL"),
   chainId: configuration.chainId,
-  attester: readAttester(),
+  attester: readAttester(configuration.chainId, configuration.rpcUrl, ""),
+  attesters: Object.fromEntries(
+    configuration.additionalChains.flatMap((chain) => {
+      const attester = readAttester(chain.chainId, chain.rpcUrl, `_${chain.chainId}`);
+      return attester ? [[chain.chainId, attester]] : [];
+    }),
+  ),
 });
 
 const server = createServer((request, response) => {
@@ -142,41 +162,73 @@ async function probe(
  * ATTESTER_V2 signer for X identity attestations. Both variables are optional; without
  * them the attestation endpoints answer 503 and launches still work.
  */
-function readAttester() {
-  const privateKey = optionalEnvironment("TOPBLAST_ATTESTER_PRIVATE_KEY");
-  const registry = optionalEnvironment("TOPBLAST_IDENTITY_REGISTRY_ADDRESS");
+function readAttester(chainId: number, rpcUrl: string, suffix: string) {
+  const keyName = `TOPBLAST_ATTESTER_PRIVATE_KEY${suffix}`;
+  const registryName = `TOPBLAST_IDENTITY_REGISTRY_ADDRESS${suffix}`;
+  const privateKey = optionalEnvironment(keyName);
+  const registry = optionalEnvironment(registryName);
   if (!privateKey || !registry) return null;
-  if (!/^0x[a-fA-F0-9]{64}$/u.test(privateKey)) throw new Error("TOPBLAST_ATTESTER_PRIVATE_KEY is invalid");
+  if (!/^0x[a-fA-F0-9]{64}$/u.test(privateKey)) throw new Error(`${keyName} is invalid`);
   if (!/^0x[a-fA-F0-9]{40}$/u.test(registry))
-    throw new Error("TOPBLAST_IDENTITY_REGISTRY_ADDRESS must be an EVM address");
+    throw new Error(`${registryName} must be an EVM address`);
   const attester = createAttester({
-    chainId: configuration.chainId,
-    rpcUrl: configuration.rpcUrl,
+    chainId,
+    rpcUrl,
     identityRegistry: registry as Address,
     attesterPrivateKey: privateKey as `0x${string}`,
   });
   void attester.isConfiguredAttester().then((ok) => {
-    if (!ok) console.error("TOPBLAST_ATTESTER_PRIVATE_KEY is not the attester of TOPBLAST_IDENTITY_REGISTRY_ADDRESS");
+    if (!ok) console.error(`${keyName} is not the attester of ${registryName}`);
   });
   return attester;
 }
 
+/**
+ * One backend serves every chain. The primary chain (TOPBLAST_CHAIN_ID) reads the
+ * unsuffixed variables, so the existing Robinhood configuration keeps working.
+ * Each chain in TOPBLAST_ADDITIONAL_CHAIN_IDS (comma separated, for example "99801")
+ * reads the same variables with a _<chainId> suffix, such as TOPBLAST_RPC_URL_99801.
+ */
 function readConfiguration() {
-  const chainId = integerEnvironment("TOPBLAST_CHAIN_ID");
-  if (chainId !== 4_663 && chainId !== 46_630) throw new Error("Unsupported Robinhood chain ID");
+  const primary = chainConfiguration(supportedChainId(integerEnvironment("TOPBLAST_CHAIN_ID")), "");
+  const additionalChains = (process.env.TOPBLAST_ADDITIONAL_CHAIN_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => supportedChainId(Number(value)))
+    .filter((chainId) => chainId !== primary.chainId)
+    .map((chainId) => chainConfiguration(chainId, `_${chainId}`));
   return {
-    chainId,
+    ...primary,
+    additionalChains,
     port: integerEnvironment("PORT", 3_001),
     databasePoolMax: integerEnvironment("DATABASE_POOL_MAX", 10),
     databaseSsl: process.env.DATABASE_SSL !== "false",
     databaseUrl: requiredEnvironment("DATABASE_URL"),
-    rpcUrl: requiredEnvironment("TOPBLAST_RPC_URL"),
-    hook: addressEnvironment("TOPBLAST_HOOK_ADDRESS"),
-    poolManager: addressEnvironment("TOPBLAST_V4_POOL_MANAGER"),
-    positionManager: addressEnvironment("TOPBLAST_V4_POSITION_MANAGER"),
-    universalRouter: addressEnvironment("TOPBLAST_V4_UNIVERSAL_ROUTER"),
-    permit2: addressEnvironment("TOPBLAST_V4_PERMIT2"),
   } as const;
+}
+
+function chainConfiguration(chainId: number, suffix: string) {
+  return {
+    chainId,
+    rpcUrl: requiredEnvironment(`TOPBLAST_RPC_URL${suffix}`),
+    hook: addressEnvironment(`TOPBLAST_HOOK_ADDRESS${suffix}`),
+    poolManager: addressEnvironment(`TOPBLAST_V4_POOL_MANAGER${suffix}`),
+    positionManager: addressEnvironment(`TOPBLAST_V4_POSITION_MANAGER${suffix}`),
+    // Optional: Elysium Testnet has no official Universal Router. Post-graduation routing
+    // stays disabled (postGraduationExecutable: false) either way.
+    universalRouter: optionalEnvironment(`TOPBLAST_V4_UNIVERSAL_ROUTER${suffix}`)
+      ? addressEnvironment(`TOPBLAST_V4_UNIVERSAL_ROUTER${suffix}`)
+      : zeroAddress,
+    permit2: addressEnvironment(`TOPBLAST_V4_PERMIT2${suffix}`),
+  } as const;
+}
+
+function supportedChainId(chainId: number): number {
+  if (!isSupportedChainId(chainId)) throw new Error(`Unsupported Topblast chain ID: ${chainId}`);
+  if (!launchProfileForChain(chainId))
+    throw new Error(`Chain ${chainId} has no approved launch profile in @topblast/shared`);
+  return chainId;
 }
 
 function requiredEnvironment(name: string): string {

@@ -6,14 +6,14 @@ export interface SqlClient {
 }
 
 interface CandidateRow {
-  readonly chain_id: 4_663 | 46_630;
+  readonly chain_id: 4_663 | 46_630 | 99_901 | 99_801;
   readonly token_address: `0x${string}`;
   readonly curve_address: `0x${string}`;
   readonly attempt_count: number;
 }
 
 export interface GraduationRepositoryOptions {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly workerId: string;
   readonly now: () => Date;
 }

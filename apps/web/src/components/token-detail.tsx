@@ -12,6 +12,7 @@ import {
 } from "../token-detail-state";
 import { buildGraduateTransaction } from "../trade-transaction";
 import { CreatorIdentityBadge } from "./creator-identity-badge";
+import { nativeSymbol } from "../network-state";
 import { useNetwork } from "./network-provider";
 import {
   formatEth,
@@ -215,20 +216,21 @@ function TokenMetrics({
   market,
 }: Readonly<{ token: TokenDetailData; market: TokenMarket }>) {
   const ethUsd = useEthUsd();
+  const symbol = nativeSymbol(token.chainId);
   return (
     <dl className="token-metrics">
       <Metric
         label="Price"
-        value={market.priceWei === null ? "" : formatEthPrice(market.priceWei)}
-        title={market.priceWei === null ? undefined : formatEthFull(market.priceWei)}
+        value={market.priceWei === null ? "" : formatEthPrice(market.priceWei, symbol)}
+        title={market.priceWei === null ? undefined : formatEthFull(market.priceWei, symbol)}
       />
       <Metric
         label="Market cap"
-        value={market.marketCapWei === null ? "" : formatMarketCap(market.marketCapWei, ethUsd)}
+        value={market.marketCapWei === null ? "" : formatMarketCap(market.marketCapWei, ethUsd, symbol)}
       />
       <Metric
         label="Raised"
-        value={`${formatNativeWei(liveToken(token, market).nativeRaised)} ETH`}
+        value={`${formatNativeWei(liveToken(token, market).nativeRaised)} ${symbol}`}
       />
       <Metric
         label="Holders"
@@ -251,11 +253,13 @@ function Metric({
   );
 }
 
-/** ETH still needed for graduation, e.g. "0.0990 ETH"; null when unknown. */
+/** Native currency still needed for graduation, e.g. "0.0990 ETH"; null when unknown. */
 function remainingToGraduate(token: TokenDetailData): string | null {
   if (!/^\d+$/u.test(token.nativeRaised) || !/^\d+$/u.test(token.graduationThreshold)) return null;
   const remaining = BigInt(token.graduationThreshold) - BigInt(token.nativeRaised);
-  return remaining > 0n ? `${formatNativeWei(remaining.toString())} ETH` : null;
+  return remaining > 0n
+    ? `${formatNativeWei(remaining.toString())} ${nativeSymbol(token.chainId)}`
+    : null;
 }
 
 function GraduationPanel({
@@ -268,7 +272,7 @@ function GraduationPanel({
       <div className="panel-heading">
         <div>
           <h2 id="graduation-title">Graduation progress</h2>
-          <p>ETH held by the curve toward automatic v4 liquidity.</p>
+          <p>{nativeSymbol(token.chainId)} held by the curve toward automatic v4 liquidity.</p>
         </div>
         <strong>
           <AnimatedPercent value={progressPercent} />
@@ -280,8 +284,12 @@ function GraduationPanel({
         remainingLabel={remainingToGraduate(token)}
       />
       <div className="progress-values">
-        <span>{formatNativeWei(token.nativeRaised)} ETH raised</span>
-        <span>{formatNativeWei(token.graduationThreshold)} ETH target</span>
+        <span>
+          {formatNativeWei(token.nativeRaised)} {nativeSymbol(token.chainId)} raised
+        </span>
+        <span>
+          {formatNativeWei(token.graduationThreshold)} {nativeSymbol(token.chainId)} target
+        </span>
       </div>
       <GraduationNotice token={token} onGraduated={onGraduated} />
     </section>
@@ -446,7 +454,7 @@ function ActivityPanel({
         ) : tab === "holders" ? (
           <HoldersTable market={market} explorerUrl={explorerUrl} creator={token.creator} />
         ) : (
-          <CreatorFeesTable market={market} explorerUrl={explorerUrl} />
+          <CreatorFeesTable token={token} market={market} explorerUrl={explorerUrl} />
         )}
       </div>
     </section>
@@ -497,24 +505,33 @@ function TradesTable({
     return <ActivityNote text="Loading trades…" />;
   if (state.status === "error") return <ActivityNote text={state.message} />;
   if (state.data.length === 0) return <ActivityNote text="No trades yet." />;
+  return <TradeRows trades={state.data} symbol={symbol} explorerUrl={explorerUrl} />;
+}
+
+function TradeRows({
+  trades,
+  symbol,
+  explorerUrl,
+}: Readonly<{ trades: readonly TradeRow[]; symbol: string; explorerUrl: string }>) {
+  const currency = useNetwork().network.nativeCurrency.symbol;
   return (
     <table className="activity-table">
       <thead>
         <tr>
           <th scope="col">Side</th>
-          <th scope="col">ETH</th>
+          <th scope="col">{currency}</th>
           <th scope="col">${symbol}</th>
           <th scope="col">Wallet</th>
           <th scope="col">Time</th>
         </tr>
       </thead>
       <tbody>
-        {state.data.map((trade) => (
+        {trades.map((trade) => (
           <tr key={trade.transactionHash}>
             <td className={`activity-side-${trade.side}`}>
               {trade.side === "buy" ? "Buy" : "Sell"}
             </td>
-            <td>{formatEth(BigInt(trade.nativeAmount)).replace(" ETH", "")}</td>
+            <td>{formatEth(BigInt(trade.nativeAmount), "").trim()}</td>
             <td>{formatTokenAmount(BigInt(trade.tokenAmount))}</td>
             <td>
               <a
@@ -582,18 +599,20 @@ function HoldersTable({
 }
 
 function CreatorFeesTable({
+  token,
   market,
   explorerUrl,
-}: Readonly<{ market: TokenMarket; explorerUrl: string }>) {
+}: Readonly<{ token: TokenDetailData; market: TokenMarket; explorerUrl: string }>) {
   if (market.creatorFees === null) {
     return <ActivityNote text={market.historyError ?? "Reading creator fees onchain…"} />;
   }
   const { total, deposits } = market.creatorFees;
+  const currency = nativeSymbol(token.chainId);
   return (
     <>
       <p className="activity-summary">
         <span>Total earned by the creator</span>
-        <strong>{formatEth(total)}</strong>
+        <strong>{formatEth(total, currency)}</strong>
       </p>
       {deposits.length === 0 ? (
         <ActivityNote text="No creator fees yet." />
@@ -609,7 +628,7 @@ function CreatorFeesTable({
           <tbody>
             {deposits.slice(0, 50).map((deposit) => (
               <tr key={`${deposit.transactionHash}-${deposit.blockNumber}`}>
-                <td>{formatEth(deposit.amount)}</td>
+                <td>{formatEth(deposit.amount, currency)}</td>
                 <td>{deposit.blockNumber.toLocaleString("en-US")}</td>
                 <td>
                   <a

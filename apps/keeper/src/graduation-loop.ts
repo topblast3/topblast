@@ -1,3 +1,4 @@
+import { loggableFailureMessage } from "./graduation-chain-client.js";
 import { nextRetryAt, type RetryPolicy } from "./retry.js";
 import type {
   GraduationCandidate,
@@ -100,7 +101,9 @@ function candidateEvent(
     status,
     chainId: candidate.chainId,
     subject: candidate.token,
-    ...(failure ? { failureCode: failure.code } : {}),
+    ...(failure
+      ? { failureCode: failure.code, failureMessage: loggableFailureMessage(failure.message) }
+      : {}),
   } as const;
 }
 

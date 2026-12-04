@@ -213,6 +213,12 @@ contract TopBlastCurve is Initializable, ReentrancyGuardTransient {
     }
 
     /// @notice Permissionless and idempotent transition from the curve to its v4 pool.
+    /// @dev The curve is marked graduated (state 2) before the adapter call so the hook admits
+    ///      the pool the adapter initializes inside this call. It is safe to do so first: the
+    ///      call is atomic (any adapter failure reverts the state change with it), buys and sells
+    ///      are already closed once the threshold is reached, every entry point is nonReentrant,
+    ///      and the curve holds no other claimable balance. State 1 is no longer written; the
+    ///      check below stays for curves that might still hold it.
     function graduate() external nonReentrant {
         if (!thresholdReached) revert ThresholdNotReached();
         if (graduationState == 2) return;
@@ -223,7 +229,8 @@ contract TopBlastCurve is Initializable, ReentrancyGuardTransient {
 
         uint256 nativeAmount = nativeRaised;
         uint256 tokenAmount = IERC20(token).balanceOf(address(this));
-        graduationState = 1;
+        nativeRaised = 0;
+        graduationState = 2;
         emit GraduationAttempted(token, adapter);
 
         IERC20(token).forceApprove(adapter, tokenAmount);
@@ -237,9 +244,7 @@ contract TopBlastCurve is Initializable, ReentrancyGuardTransient {
             revert InvalidGraduationResult();
         }
 
-        nativeRaised = 0;
         graduationPool = pool;
-        graduationState = 2;
         emit Graduated(token, pool, nativeUsed, tokenUsed);
     }
 

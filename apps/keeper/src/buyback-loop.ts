@@ -1,3 +1,4 @@
+import { loggableFailureMessage } from "./graduation-chain-client.js";
 import type {
   BuybackChainClient,
   BuybackPlan,
@@ -57,6 +58,8 @@ function planEvent(
     status,
     chainId: plan.chainId,
     subject: plan.amount.toString(),
-    ...(failure ? { failureCode: failure.code } : {}),
+    ...(failure
+      ? { failureCode: failure.code, failureMessage: loggableFailureMessage(failure.message) }
+      : {}),
   } as const;
 }

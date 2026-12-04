@@ -24,9 +24,24 @@ export interface LaunchCapabilityConfiguration {
   readonly xClientSecret: string | null;
   readonly xRedirectUri: string | null;
   readonly webBaseUrl: string;
+  /** Default chain when a request does not name one (the backend's primary chain). */
   readonly chainId: number;
   /** Null when TOPBLAST_ATTESTER_PRIVATE_KEY or TOPBLAST_IDENTITY_REGISTRY_ADDRESS is not set. */
   readonly attester: Attester | null;
+  /** Attesters of additional chains, each writing to that chain's identity registry. */
+  readonly attesters?: Readonly<Record<number, Attester>>;
+}
+
+/** The attester for a chain: an additional chain's own, or the primary one for the primary chain. */
+function attesterFor(configuration: LaunchCapabilityConfiguration, chainId: number): Attester | null {
+  const additional = configuration.attesters?.[chainId];
+  if (additional) return additional;
+  return chainId === configuration.chainId ? configuration.attester : null;
+}
+
+function requestedChainId(value: unknown, fallback: number): number | null {
+  if (value === undefined || value === null) return fallback;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 export function createLaunchCapabilityHandler(configuration: LaunchCapabilityConfiguration) {
@@ -148,14 +163,17 @@ async function attestationChallenge(
   configuration: LaunchCapabilityConfiguration,
   sessions: Map<string, XSession>,
 ) {
-  if (!configuration.attester) return json(503, apiError("Identity attestation is not configured."));
+  const body = asRecord(await request.json().catch(() => null));
+  const chainId = requestedChainId(body.chainId, configuration.chainId);
+  if (chainId === null) return json(400, apiError("A valid chain ID is required."));
+  if (!attesterFor(configuration, chainId))
+    return json(503, apiError("Identity attestation is not configured."));
   const key = sessionKey(request);
   const session = bearerSession(request, sessions);
   if (!key || !session) return json(401, apiError("Connect X before verifying your identity."));
-  const body = asRecord(await request.json().catch(() => null));
   const account = walletAddress(body.account);
   if (!account) return json(400, apiError("A valid wallet address is required."));
-  const challenge = createChallenge(session.handle, account, configuration.chainId, token(16));
+  const challenge = createChallenge(session.handle, account, chainId, token(16));
   sessions.set(key, { ...session, challenge });
   return json(200, { ok: true, data: { message: challenge.message } });
 }
@@ -170,12 +188,13 @@ async function submitAttestation(
   configuration: LaunchCapabilityConfiguration,
   sessions: Map<string, XSession>,
 ) {
-  const attester = configuration.attester;
-  if (!attester) return json(503, apiError("Identity attestation is not configured."));
   const key = sessionKey(request);
   const session = bearerSession(request, sessions);
   if (!key || !session) return json(401, apiError("Connect X before verifying your identity."));
   const body = asRecord(await request.json().catch(() => null));
+  // The chain is fixed by the challenge the wallet signed, never by this request.
+  const attester = attesterFor(configuration, session.challenge?.chainId ?? configuration.chainId);
+  if (!attester) return json(503, apiError("Identity attestation is not configured."));
   const account = walletAddress(body.account);
   const signature =
     typeof body.signature === "string" && /^0x[a-fA-F0-9]+$/u.test(body.signature)

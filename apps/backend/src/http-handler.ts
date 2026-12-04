@@ -1,4 +1,4 @@
-import { isRobinhoodChainId, type Address, type QuoteRequest } from "@topblast/shared";
+import { isSupportedChainId, type Address, type QuoteRequest } from "@topblast/shared";
 
 import type { ApiError, ApiResult } from "./api-result.js";
 import type { HealthService } from "./health-service.js";
@@ -153,8 +153,8 @@ async function parseQuoteRequest(request: Request): Promise<ParseResult<QuoteReq
   if (!sender.ok) return sender;
   if (!recipient.ok) return recipient;
   const chainId = typeof body.chainId === "number" ? body.chainId : Number.NaN;
-  if (!Number.isSafeInteger(chainId) || !isRobinhoodChainId(chainId)) {
-    return parseFailure("Chain ID must be Robinhood testnet or mainnet");
+  if (!Number.isSafeInteger(chainId) || !isSupportedChainId(chainId)) {
+    return parseFailure("Chain ID must be a supported Topblast chain");
   }
   if (body.side !== "buy" && body.side !== "sell") {
     return parseFailure("Trade side must be buy or sell");
@@ -168,7 +168,7 @@ async function parseQuoteRequest(request: Request): Promise<ParseResult<QuoteReq
   return {
     ok: true,
     value: {
-      chainId: chainId as 4_663 | 46_630,
+      chainId: chainId as 4_663 | 46_630 | 99_901 | 99_801,
       token: token.value,
       sender: sender.value,
       recipient: recipient.value,
@@ -181,8 +181,8 @@ async function parseQuoteRequest(request: Request): Promise<ParseResult<QuoteReq
 
 function parseChainId(value: string | null): ParseResult<number> {
   const chainId = Number(value);
-  if (value === null || !Number.isSafeInteger(chainId) || !isRobinhoodChainId(chainId)) {
-    return parseFailure("Chain ID must be Robinhood testnet or mainnet");
+  if (value === null || !Number.isSafeInteger(chainId) || !isSupportedChainId(chainId)) {
+    return parseFailure("Chain ID must be a supported Topblast chain");
   }
   return { ok: true, value: chainId };
 }

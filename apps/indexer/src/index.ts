@@ -6,5 +6,5 @@ export * from "./projector.js";
 
 export const indexerService = {
   name: "topblast-indexer",
-  supportedChainIds: [4_663, 46_630],
+  supportedChainIds: [4_663, 46_630, 99_901, 99_801],
 } as const;

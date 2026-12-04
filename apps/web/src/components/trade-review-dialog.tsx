@@ -34,6 +34,8 @@ export function TradeReviewDialog({
   confirmDisabled,
 }: TradeReviewDialogProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  // Fees are always paid in the chain's native currency, whichever side is traded.
+  const native = side === "buy" ? inputSymbol : outputSymbol;
 
   useEffect(() => {
     if (!open) return;
@@ -89,14 +91,14 @@ export function TradeReviewDialog({
             label="Minimum received"
             value={`${formatDecimalUnits(quote.limits.minimumOut)} ${outputSymbol}`}
           />
-          <ReviewRow label="Protocol fee" value={`${formatDecimalUnits(quote.protocolFee)} ETH`} />
-          <ReviewRow label="Creator fee" value={`${formatDecimalUnits(quote.creatorFee)} ETH`} />
+          <ReviewRow label="Protocol fee" value={`${formatDecimalUnits(quote.protocolFee)} ${native}`} />
+          <ReviewRow label="Creator fee" value={`${formatDecimalUnits(quote.creatorFee)} ${native}`} />
           <ReviewRow
             label="Launch protection"
             value={
               quote.protectionTax === "0"
                 ? "Not active"
-                : `${formatDecimalUnits(quote.protectionTax)} ETH`
+                : `${formatDecimalUnits(quote.protectionTax)} ${native}`
             }
           />
           <ReviewRow label="Recipient" value={shortAccount(recipient)} />

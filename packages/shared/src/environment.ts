@@ -1,7 +1,7 @@
 import { getAddress } from "viem";
 
-import { getRobinhoodTarget } from "./chains.js";
-import type { Address, ChainTarget, NetworkStage } from "./types.js";
+import { getChainTarget } from "./chains.js";
+import type { Address, ChainFamily, ChainTarget, NetworkStage } from "./types.js";
 
 export interface RuntimeEnvironment {
   readonly target: ChainTarget;
@@ -29,6 +29,13 @@ function parseStage(value: string): NetworkStage {
   }
 
   throw new Error(`TOPBLAST_NETWORK must be testnet or mainnet, received: ${value}`);
+}
+
+/** TOPBLAST_CHAIN is optional so existing Robinhood services keep working unchanged. */
+function parseChainFamily(value: string | undefined): ChainFamily {
+  const chain = value?.trim() || "robinhood";
+  if (chain === "robinhood" || chain === "elysium") return chain;
+  throw new Error(`TOPBLAST_CHAIN must be robinhood or elysium, received: ${chain}`);
 }
 
 function parseChainId(value: string): number {
@@ -69,7 +76,7 @@ function assertUrlMatchesStage(url: URL, stage: NetworkStage, fieldName: string)
 
 export function parseRuntimeEnvironment(source: EnvironmentSource): RuntimeEnvironment {
   const stage = parseStage(requireValue(source, "TOPBLAST_NETWORK"));
-  const target = getRobinhoodTarget(stage);
+  const target = getChainTarget(parseChainFamily(source.TOPBLAST_CHAIN), stage);
   const configuredChainId = parseChainId(requireValue(source, "TOPBLAST_CHAIN_ID"));
 
   if (configuredChainId !== target.chainId) {

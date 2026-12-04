@@ -5,7 +5,7 @@ import { TokenDetail } from "../../../components/token-detail";
 
 export const metadata: Metadata = {
   title: "Token details",
-  description: "Review and trade a token launched through Topblast on Robinhood Chain.",
+  description: "Review and trade a token launched through Topblast on Robinhood Chain or Elysium.",
 };
 
 interface TokenPageProps {

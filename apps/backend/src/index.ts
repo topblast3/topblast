@@ -17,5 +17,5 @@ export * from "./token-security-service.js";
 
 export const backendService = {
   name: "topblast-backend",
-  supportedChainIds: [4_663, 46_630],
+  supportedChainIds: [4_663, 46_630, 99_901, 99_801],
 } as const;

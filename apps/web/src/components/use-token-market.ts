@@ -93,7 +93,7 @@ export function useTokenMarket(
       }
 
       try {
-        // Robinhood Chain is an Arbitrum Orbit chain, where `block.number` inside a
+        // Robinhood Chain and Elysium are Arbitrum Orbit chains, where `block.number` inside a
         // contract is the parent-chain block. `launchedAtBlock()` is therefore not a
         // block of this chain, so the scan starts at the launch transaction's block.
         const [receipt, latest, pool, feeVault] = await Promise.all([

@@ -4,7 +4,7 @@ const faqs = [
   {
     question: "What is Topblast?",
     answer:
-      "Topblast is a token launchpad for Robinhood Chain. Anyone can launch a fixed-supply ERC-20 that trades on a bonding curve and graduates automatically to Uniswap v4 with burned liquidity.",
+      "Topblast is a token launchpad for Robinhood Chain and Elysium. Anyone can launch a fixed-supply ERC-20 that trades on a bonding curve and graduates automatically to Uniswap v4 with burned liquidity.",
   },
   {
     question: "How much supply does the creator receive?",
@@ -14,7 +14,7 @@ const faqs = [
   {
     question: "When does a token graduate?",
     answer:
-      "When the curve's reserves reach the graduation threshold, 0.1 ETH on Robinhood Chain Testnet. The keeper simulates and submits graduation automatically, seeding a Uniswap v4 pool.",
+      "When the curve's reserves reach the graduation threshold: 0.1 ETH on Robinhood Chain Testnet and 3 HYPE on Elysium Testnet. The keeper simulates and submits graduation automatically, seeding a Uniswap v4 pool.",
   },
   {
     question: "What happens to liquidity after graduation?",
@@ -34,7 +34,7 @@ const faqs = [
   {
     question: "Which network and wallet do I need?",
     answer:
-      "Topblast runs on Robinhood Chain Testnet (chain ID 46630). Any EVM wallet works, and the app offers a one-click network switch when your wallet is on another chain.",
+      "Topblast runs on Robinhood Chain Testnet (chain ID 46630), with Elysium (HYPE gas, chain ID 99801 on testnet) alongside it. Pick the network in the header. Any EVM wallet works, and the app offers a one-click network switch when your wallet is on another chain.",
   },
 ];
 

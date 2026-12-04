@@ -34,6 +34,44 @@ contract MockTopBlastGraduationAdapter {
     }
 }
 
+/// @dev Probes what the curve exposes while the adapter is running inside graduate().
+contract ProbingGraduationAdapter {
+    using SafeERC20 for IERC20;
+
+    address public constant POOL = address(0x5555);
+    uint8 public stateDuringCall;
+    uint256 public raisedDuringCall;
+    bool public reentryBlocked;
+    bool public buyBlocked;
+    bool public sellBlocked;
+    bool public failNext;
+
+    function setFailNext(bool fail) external {
+        failNext = fail;
+    }
+
+    function graduate(address token, address, uint256 quoteAmount, uint256 tokenAmount)
+        external
+        payable
+        returns (address, uint256, uint256)
+    {
+        TopBlastCurve curve = TopBlastCurve(payable(msg.sender));
+        stateDuringCall = curve.graduationState();
+        raisedDuringCall = curve.nativeRaised();
+        (bool ok,) = msg.sender.call(abi.encodeCall(TopBlastCurve.graduate, ()));
+        reentryBlocked = !ok;
+        (ok,) = msg.sender.call{ value: 1 }(
+            abi.encodeCall(TopBlastCurve.buy, (0, block.timestamp + 1))
+        );
+        buyBlocked = !ok;
+        (ok,) = msg.sender.call(abi.encodeCall(TopBlastCurve.sell, (1, 0, block.timestamp + 1)));
+        sellBlocked = !ok;
+        require(!failNext, "adapter failed");
+        IERC20(token).safeTransferFrom(msg.sender, address(this), tokenAmount);
+        return (POOL, quoteAmount, tokenAmount);
+    }
+}
+
 contract TopBlastCurveGraduationTest is Test {
     address private constant CREATOR = address(0xC0FFEE);
     address private constant BUYER = address(0xB0B);
@@ -81,6 +119,44 @@ contract TopBlastCurveGraduationTest is Test {
 
         curve.graduate();
         assertEq(adapter.calls(), 1);
+    }
+
+    function testCurveIsGraduatedAndLockedWhileAdapterRuns() external {
+        ProbingGraduationAdapter probe = new ProbingGraduationAdapter();
+        graduationAdapter = address(probe);
+        vm.deal(address(probe), 1);
+        vm.prank(BUYER);
+        curve.buy{ value: 1 ether }(1, block.timestamp + 1 minutes);
+
+        curve.graduate();
+
+        assertEq(probe.stateDuringCall(), 2);
+        assertEq(probe.raisedDuringCall(), 0);
+        assertTrue(probe.reentryBlocked());
+        assertTrue(probe.buyBlocked());
+        assertTrue(probe.sellBlocked());
+        assertEq(curve.graduationState(), 2);
+        assertEq(curve.graduationPool(), probe.POOL());
+    }
+
+    function testAdapterFailureRevertsGraduationAtomically() external {
+        ProbingGraduationAdapter probe = new ProbingGraduationAdapter();
+        probe.setFailNext(true);
+        graduationAdapter = address(probe);
+        vm.deal(address(probe), 1);
+        vm.prank(BUYER);
+        curve.buy{ value: 1 ether }(1, block.timestamp + 1 minutes);
+        uint256 raised = curve.nativeRaised();
+        uint256 tokens = token.balanceOf(address(curve));
+
+        vm.expectRevert(bytes("adapter failed"));
+        curve.graduate();
+
+        assertEq(curve.graduationState(), 0);
+        assertEq(curve.nativeRaised(), raised);
+        assertEq(token.balanceOf(address(curve)), tokens);
+        assertEq(address(curve).balance, raised);
+        assertEq(curve.graduationPool(), address(0));
     }
 
     function testCannotGraduateBeforeThreshold() external {

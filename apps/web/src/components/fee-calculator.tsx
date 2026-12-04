@@ -3,11 +3,13 @@
 import { useState } from "react";
 
 import { calculateFeeBreakdown } from "../fee-model";
+import { useNetwork } from "./network-provider";
 
 export function FeeCalculator() {
   const [tradeAmount, setTradeAmount] = useState(1);
   const [creatorFeeBps, setCreatorFeeBps] = useState(200);
   const breakdown = calculateFeeBreakdown(tradeAmount, creatorFeeBps);
+  const native = useNetwork().network.nativeCurrency.symbol;
 
   return (
     <section className="data-panel fee-calculator" aria-labelledby="fee-calculator-title">
@@ -16,13 +18,13 @@ export function FeeCalculator() {
           <h2 id="fee-calculator-title">Fee flow per trade</h2>
           <p>Explore the immutable protocol split before launching or trading.</p>
         </div>
-        <span className="data-status">Illustrative · ETH</span>
+        <span className="data-status">Illustrative · {native}</span>
       </div>
       <div className="fee-calculator-grid">
         <div className="fee-controls">
           <label>
             <span>
-              Trade amount <strong>{tradeAmount.toFixed(2)} ETH</strong>
+              Trade amount <strong>{tradeAmount.toFixed(2)} {native}</strong>
             </span>
             <input
               type="range"
@@ -47,7 +49,7 @@ export function FeeCalculator() {
             />
           </label>
           <p className="calculator-note">
-            Curve fees use ETH. After graduation, the hook charges the quote side of each swap.
+            Curve fees use {native}. After graduation, the hook charges the quote side of each swap.
           </p>
         </div>
         <dl className="fee-breakdown">
@@ -67,10 +69,11 @@ function FeeRow({
   value,
   total = false,
 }: Readonly<{ label: string; value: number; total?: boolean }>) {
+  const native = useNetwork().network.nativeCurrency.symbol;
   return (
     <div className={total ? "fee-total" : undefined}>
       <dt>{label}</dt>
-      <dd>{value.toFixed(6)} ETH</dd>
+      <dd>{value.toFixed(6)} {native}</dd>
     </div>
   );
 }

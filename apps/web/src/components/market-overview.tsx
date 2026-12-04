@@ -75,7 +75,7 @@ export function MarketOverview() {
       />
       <Stat
         label="Volume · 24h"
-        value={data ? `${formatDecimalUnits(data.volume24h)} ETH` : "Loading…"}
+        value={data ? `${formatDecimalUnits(data.volume24h)} ${network.nativeCurrency.symbol}` : "Loading…"}
         detail="Onchain trade volume"
       />
     </dl>

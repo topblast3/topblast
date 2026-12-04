@@ -48,8 +48,23 @@ export function createBackendServices(dependencies: BackendRuntimeDependencies):
 
 export interface RobinhoodBackendRuntimeDependencies
   extends Omit<BackendRuntimeDependencies, "quoteSimulator" | "routeRepository"> {
+  /** Reader for the primary chain, and for any chain without its own reader. */
   readonly contractReader: ContractReadClient;
+  /** Readers for additional chains (for example Elysium next to Robinhood), keyed by chain ID. */
+  readonly contractReaders?: Readonly<Record<number, ContractReadClient>>;
   readonly routeNetworks: RouteNetworkConfigurations;
+}
+
+/** Sends each quote to the simulator of the chain it names. */
+class ChainQuoteSimulator implements QuoteSimulator {
+  constructor(
+    private readonly fallback: QuoteSimulator,
+    private readonly byChain: ReadonlyMap<number, QuoteSimulator>,
+  ) {}
+
+  simulate(request: Parameters<QuoteSimulator["simulate"]>[0]) {
+    return (this.byChain.get(request.chainId) ?? this.fallback).simulate(request);
+  }
 }
 
 export function createRobinhoodBackendServices(
@@ -59,7 +74,15 @@ export function createRobinhoodBackendServices(
   return createBackendServices({
     database: dependencies.database,
     healthProbes: dependencies.healthProbes,
-    quoteSimulator: new RobinhoodQuoteSimulator(dependencies.contractReader, routes),
+    quoteSimulator: new ChainQuoteSimulator(
+      new RobinhoodQuoteSimulator(dependencies.contractReader, routes),
+      new Map(
+        Object.entries(dependencies.contractReaders ?? {}).map(([chainId, reader]) => [
+          Number(chainId),
+          new RobinhoodQuoteSimulator(reader, routes),
+        ]),
+      ),
+    ),
     routeRepository: routes,
     ...(dependencies.now ? { now: dependencies.now } : {}),
   });

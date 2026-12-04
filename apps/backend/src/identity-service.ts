@@ -3,7 +3,7 @@ import type { Address, Hex } from "@topblast/shared";
 import type { ApiResult } from "./api-result.js";
 
 export interface IdentityRecord {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly account: Address;
   readonly attestationId: Hex | null;
   readonly expiresAt: Date | null;

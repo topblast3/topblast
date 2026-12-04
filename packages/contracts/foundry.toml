@@ -15,7 +15,21 @@ remappings = [
   "@openzeppelin/contracts-upgradeable/=../../node_modules/@openzeppelin/contracts-upgradeable/",
   "@uniswap/v4-core/=../../node_modules/@uniswap/v4-core/",
   "@uniswap/v4-periphery/=../../node_modules/@uniswap/v4-periphery/",
-  "forge-std/=../../node_modules/@uniswap/v4-core/lib/forge-std/src/"
+  "forge-std/=../../node_modules/@uniswap/v4-core/lib/forge-std/src/",
+  "permit2/=../../node_modules/@uniswap/v4-periphery/lib/permit2/",
+  "solmate/=../../node_modules/@uniswap/v4-core/lib/solmate/",
+  "openzeppelin-contracts/=../../node_modules/@uniswap/v4-core/lib/openzeppelin-contracts/"
+]
+
+# Uniswap's own settings for the v4 periphery, used only when
+# script/DeployUniswapV4Testnet.s.sol deploys v4 on Elysium Testnet.
+additional_compiler_profiles = [
+  { name = "posm", via_ir = true, optimizer_runs = 30_000 },
+  { name = "descriptor", via_ir = true, optimizer_runs = 1 }
+]
+compilation_restrictions = [
+  { paths = "../../node_modules/@uniswap/v4-periphery/src/PositionManager.sol", via_ir = true, optimizer_runs = 30_000 },
+  { paths = "../../node_modules/@uniswap/v4-periphery/src/PositionDescriptor.sol", via_ir = true, optimizer_runs = 1 }
 ]
 
 [fmt]

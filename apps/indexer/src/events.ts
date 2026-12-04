@@ -2,7 +2,7 @@ export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 
 export interface EventLocation {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly blockNumber: bigint;
   readonly blockHash: Hex;
   readonly blockTimestamp: Date;

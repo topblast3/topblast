@@ -1,4 +1,4 @@
-import { robinhoodLaunchProfiles, type Address, type Hex } from "@topblast/shared";
+import { launchProfileForChain, type Address, type Hex } from "@topblast/shared";
 
 import type { QueryClient } from "./postgres-identity-repository.js";
 import type { TokenRepository, TokenView } from "./token-service.js";
@@ -92,8 +92,8 @@ export class PostgresTokenRepository implements TokenRepository {
 
 function tokenView(row: TokenRow): TokenView {
   const chainId = supportedChainId(row.chain_id);
-  const profile =
-    chainId === 46_630 ? robinhoodLaunchProfiles.testnet : robinhoodLaunchProfiles.mainnet;
+  const profile = launchProfileForChain(chainId);
+  if (!profile) throw new Error(`Chain ${chainId} has no approved launch profile`);
   return {
     chainId,
     address: address(row.token_address, "token"),
@@ -112,8 +112,8 @@ function tokenView(row: TokenRow): TokenView {
   };
 }
 
-function supportedChainId(value: number): 4_663 | 46_630 {
-  if (value !== 4_663 && value !== 46_630)
+function supportedChainId(value: number): 4_663 | 46_630 | 99_901 | 99_801 {
+  if (value !== 4_663 && value !== 46_630 && value !== 99_901 && value !== 99_801)
     throw new Error("Token row contains an unsupported chain ID");
   return value;
 }

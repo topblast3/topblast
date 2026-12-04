@@ -7,7 +7,7 @@ import {
   AlertingKeeperReporter,
   OperatorBalanceMonitor,
   PostgresGraduationRepository,
-  RobinhoodGraduationClient,
+  GraduationChainClient,
   applyGasBuffer,
   nextRetryAt,
   type BuybackChainClient,
@@ -25,6 +25,7 @@ import {
   type OperationResult,
   type SqlClient,
 } from "../src/index.js";
+import { loggableFailureMessage, mapGraduationError } from "../src/graduation-chain-client.js";
 
 const TOKEN = `0x${"1".repeat(40)}` as const;
 const CURVE = `0x${"2".repeat(40)}` as const;
@@ -90,7 +91,7 @@ test("buyback failure remains isolated and produces a typed event", async () => 
 
 test("Robinhood graduation client requires simulation and applies a bounded gas buffer", async () => {
   const transport = new MemoryGraduationTransport();
-  const client = new RobinhoodGraduationClient(transport, { gasBufferBps: 2_000 });
+  const client = new GraduationChainClient(transport, { gasBufferBps: 2_000 });
 
   assert.equal((await client.submitGraduation(CURVE)).ok, false);
   assert.deepEqual(await client.simulateGraduation(CURVE), { ok: true, value: undefined });
@@ -102,13 +103,13 @@ test("Robinhood graduation client requires simulation and applies a bounded gas 
 test("Robinhood graduation client maps RPC and balance failures", async () => {
   const rpcTransport = new MemoryGraduationTransport();
   rpcTransport.readFailure = new Error("request timed out");
-  const rpcClient = new RobinhoodGraduationClient(rpcTransport, { gasBufferBps: 2_000 });
+  const rpcClient = new GraduationChainClient(rpcTransport, { gasBufferBps: 2_000 });
   const rpcResult = await rpcClient.getGraduationState(CURVE);
   assert.equal(rpcResult.ok ? null : rpcResult.failure.code, "rpc-unavailable");
 
   const balanceTransport = new MemoryGraduationTransport();
   balanceTransport.writeFailure = new Error("insufficient funds for gas");
-  const balanceClient = new RobinhoodGraduationClient(balanceTransport, { gasBufferBps: 2_000 });
+  const balanceClient = new GraduationChainClient(balanceTransport, { gasBufferBps: 2_000 });
   await balanceClient.simulateGraduation(CURVE);
   const balanceResult = await balanceClient.submitGraduation(CURVE);
   assert.equal(balanceResult.ok ? null : balanceResult.failure.code, "insufficient-balance");
@@ -332,3 +333,25 @@ function success<T>(value: T): OperationResult<T> {
 function failure(code: OperationFailure["code"], retryable: boolean): OperationFailure {
   return { code, retryable, message: code };
 }
+
+test("unexpected graduation reverts and an empty keeper wallet stay retryable", () => {
+  const revert = mapGraduationError(new Error("execution reverted: PoolNotInitialized()"));
+  assert.equal(revert.code, "simulation-failed");
+  assert.equal(revert.retryable, true);
+
+  const broke = mapGraduationError(new Error("insufficient funds for gas * price + value"));
+  assert.equal(broke.code, "insufficient-balance");
+  assert.equal(broke.retryable, true);
+
+  const adapter = mapGraduationError(new Error("Graduation adapter unavailable"));
+  assert.equal(adapter.retryable, false);
+});
+
+test("failure messages are logged without RPC URLs", () => {
+  const logged = loggableFailureMessage(
+    "Invalid parameters were provided to the RPC method.\n\nURL: https://rpc.example/v2/secret-key\nDetails: No Signer available",
+  );
+  assert.equal(logged.includes("secret-key"), false);
+  assert.equal(logged.includes("No Signer available"), true);
+  assert.equal(logged.includes("\n"), false);
+});

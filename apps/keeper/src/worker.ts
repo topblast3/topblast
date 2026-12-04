@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import curveAbi from "@topblast/contracts/abi/TopBlastCurve.json" with { type: "json" };
 import pg from "pg";
-import { createPublicClient, createWalletClient, http, type Address, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { createPublicClient, createWalletClient, http, type Hex } from "viem";
+import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
-import { RobinhoodGraduationClient, type GraduationTransport } from "./graduation-chain-client.js";
+import { GraduationChainClient, type GraduationTransport } from "./graduation-chain-client.js";
 import { GraduationLoop } from "./graduation-loop.js";
 import { PostgresGraduationRepository, type SqlClient } from "./graduation-repository.js";
 import type { KeeperEvent, KeeperReporter } from "./types.js";
 
+applyChainScopedEnvironment();
 const enabled = booleanEnvironment("TOPBLAST_GRADUATION_KEEPER_ENABLED", false);
 
 if (!enabled) {
@@ -43,8 +44,8 @@ async function startKeeper() {
     workerId: randomUUID(),
     now: () => new Date(),
   });
-  const chain = new RobinhoodGraduationClient(
-    graduationTransport(publicClient, walletClient, account.address),
+  const chain = new GraduationChainClient(
+    graduationTransport(publicClient, walletClient, account),
     { gasBufferBps: integerEnvironment("KEEPER_GAS_BUFFER_BPS", 2_000) },
   );
   const loop = new GraduationLoop(repository, chain, consoleReporter(), {
@@ -84,7 +85,9 @@ async function startKeeper() {
 function graduationTransport(
   publicClient: ReturnType<typeof createPublicClient>,
   walletClient: ReturnType<typeof createWalletClient>,
-  account: Address,
+  // The local signer itself, never just its address: given an address, viem sends
+  // eth_sendTransaction for the node to sign, which public RPCs reject ("No Signer available").
+  account: PrivateKeyAccount,
 ): GraduationTransport {
   return {
     async readState(curve) {
@@ -142,9 +145,31 @@ function consoleReporter(): KeeperReporter {
   };
 }
 
-function chainIdEnvironment(): 4_663 | 46_630 {
+/**
+ * One shared variable set serves every chain: Robinhood uses the plain names and other chains
+ * add a _<chainId> suffix (TOPBLAST_KEEPER_PRIVATE_KEY_99801). For a non-Robinhood chain the
+ * plain values are dropped, so the Robinhood key or RPC is never used on another chain.
+ */
+function applyChainScopedEnvironment() {
+  const chain = process.env.TOPBLAST_CHAIN_ID?.trim();
+  if (!chain) return;
+  const robinhood = chain === "46630" || chain === "4663";
+  for (const key of [
+    "TOPBLAST_RPC_URL",
+    "TOPBLAST_KEEPER_PRIVATE_KEY",
+    "TOPBLAST_GRADUATION_KEEPER_ENABLED",
+  ]) {
+    const suffixed = process.env[`${key}_${chain}`]?.trim();
+    if (suffixed) process.env[key] = suffixed;
+    else if (!robinhood) delete process.env[key];
+  }
+}
+
+function chainIdEnvironment(): 4_663 | 46_630 | 99_901 | 99_801 {
   const chainId = integerEnvironment("TOPBLAST_CHAIN_ID");
-  if (chainId !== 4_663 && chainId !== 46_630) throw new Error("Unsupported keeper chain ID");
+  if (chainId !== 4_663 && chainId !== 46_630 && chainId !== 99_901 && chainId !== 99_801) {
+    throw new Error("Unsupported keeper chain ID");
+  }
   return chainId;
 }
 

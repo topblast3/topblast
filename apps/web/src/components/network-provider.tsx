@@ -4,39 +4,47 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 
 import {
   networkStorageKey,
-  parseNetworkStage,
+  parseNetworkKey,
   type WebNetwork,
-  type WebNetworkStage,
+  type WebNetworkKey,
   webNetworks,
 } from "../network-state";
 
 interface NetworkContextValue {
   readonly network: WebNetwork;
-  readonly selectNetwork: (stage: WebNetworkStage) => void;
+  readonly selectNetwork: (key: WebNetworkKey) => void;
 }
 
 const NetworkContext = createContext<NetworkContextValue | null>(null);
 
 export function NetworkProvider({
-  initialStage,
+  initialKey,
   children,
-}: Readonly<{ initialStage: WebNetworkStage; children: ReactNode }>) {
-  const [stage, setStage] = useState(initialStage);
+}: Readonly<{ initialKey: WebNetworkKey; children: ReactNode }>) {
+  const [key, setKey] = useState(initialKey);
 
   useEffect(() => {
-    const storedStage = parseNetworkStage(window.localStorage.getItem(networkStorageKey));
-    if (storedStage !== null) setStage(storedStage);
+    try {
+      const storedKey = parseNetworkKey(window.localStorage.getItem(networkStorageKey));
+      if (storedKey !== null) setKey(storedKey);
+    } catch {
+      // Storage can be blocked; the default network still works.
+    }
   }, []);
 
   const value = useMemo<NetworkContextValue>(
     () => ({
-      network: webNetworks[stage],
-      selectNetwork(nextStage) {
-        setStage(nextStage);
-        window.localStorage.setItem(networkStorageKey, nextStage);
+      network: webNetworks[key],
+      selectNetwork(nextKey) {
+        setKey(nextKey);
+        try {
+          window.localStorage.setItem(networkStorageKey, nextKey);
+        } catch {
+          // Remembering the choice is optional.
+        }
       },
     }),
-    [stage],
+    [key],
   );
 
   return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;

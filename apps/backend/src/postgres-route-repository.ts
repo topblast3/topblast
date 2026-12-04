@@ -19,7 +19,7 @@ export interface RouteNetworkConfiguration {
 }
 
 export type RouteNetworkConfigurations = Readonly<
-  Partial<Record<4_663 | 46_630, RouteNetworkConfiguration>>
+  Partial<Record<4_663 | 46_630 | 99_901 | 99_801, RouteNetworkConfiguration>>
 >;
 
 export class PostgresRouteRepository implements RouteRepository {
@@ -67,8 +67,8 @@ export class PostgresRouteRepository implements RouteRepository {
   }
 }
 
-function supportedChainId(chainId: number): chainId is 4_663 | 46_630 {
-  return chainId === 4_663 || chainId === 46_630;
+function supportedChainId(chainId: number): chainId is 4_663 | 46_630 | 99_901 | 99_801 {
+  return chainId === 4_663 || chainId === 46_630 || chainId === 99_901 || chainId === 99_801;
 }
 
 function routeUnavailableReason(lifecycle: string, forkVerified: boolean): string | null {

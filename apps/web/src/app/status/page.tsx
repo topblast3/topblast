@@ -13,7 +13,7 @@ export default function StatusPage() {
       <div className="page-heading">
         <p className="eyebrow">Live service health</p>
         <h1 id="status-title">Status</h1>
-        <p>Application availability for the selected Robinhood Chain environment.</p>
+        <p>Application availability for the selected network.</p>
       </div>
       <ServiceStatus />
     </section>

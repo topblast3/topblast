@@ -39,7 +39,7 @@ export class AlertingKeeperReporter implements KeeperReporter {
 }
 
 export interface BalanceReader {
-  getOperatorBalance(chainId: 4_663 | 46_630): Promise<bigint>;
+  getOperatorBalance(chainId: 4_663 | 46_630 | 99_901 | 99_801): Promise<bigint>;
 }
 
 export class OperatorBalanceMonitor {
@@ -53,7 +53,7 @@ export class OperatorBalanceMonitor {
     if (minimumBalance <= 0n) throw new Error("Minimum operator balance must be positive");
   }
 
-  async check(chainId: 4_663 | 46_630): Promise<bigint> {
+  async check(chainId: 4_663 | 46_630 | 99_901 | 99_801): Promise<bigint> {
     const balance = await this.reader.getOperatorBalance(chainId);
     if (balance >= this.minimumBalance) {
       this.#alertedChains.delete(chainId);

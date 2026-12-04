@@ -2,7 +2,7 @@ export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 
 export interface GraduationCandidate {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly token: Address;
   readonly curve: Address;
   readonly attemptCount: number;
@@ -48,7 +48,7 @@ export interface GraduationChainClient {
 }
 
 export interface BuybackPlan {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly amount: bigint;
   readonly minimumTokensOut: bigint;
   readonly deadline: Date;
@@ -73,6 +73,7 @@ export interface KeeperEvent {
   readonly chainId: number | null;
   readonly subject: string | null;
   readonly failureCode?: GraduationFailureCode;
+  readonly failureMessage?: string;
 }
 
 export interface KeeperReporter {

@@ -1,9 +1,10 @@
-import type { Address } from "./types.js";
+import { isSupportedChainId } from "./chains.js";
+import type { Address, SupportedChainId } from "./types.js";
 
 export type TradeSide = "buy" | "sell";
 
 export interface QuoteRequest {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: SupportedChainId;
   readonly token: Address;
   readonly sender: Address;
   readonly recipient: Address;
@@ -32,8 +33,8 @@ export interface QuoteResponse {
 export function validateQuoteRequest(request: QuoteRequest): readonly string[] {
   const errors: string[] = [];
 
-  if (request.chainId !== 4_663 && request.chainId !== 46_630) {
-    errors.push("Quote chain ID must be Robinhood testnet or mainnet");
+  if (!isSupportedChainId(request.chainId)) {
+    errors.push("Quote chain ID must be a supported Topblast chain");
   }
 
   if (request.amountIn <= 0n) {

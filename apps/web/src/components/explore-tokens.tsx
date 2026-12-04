@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useNetwork } from "./network-provider";
 import {
   TokenDiscovery,
   type TokenDiscoveryFilters,
@@ -24,6 +25,7 @@ const sorts: readonly { value: TokenSort; label: string }[] = [
 
 /** Explore filter bar wired to the token grid: status, sort order and search. */
 export function ExploreTokens({ limit }: Readonly<{ limit: number }>) {
+  const { network } = useNetwork();
   const [filters, setFilters] = useState<TokenDiscoveryFilters>({
     status: "all",
     sort: "trending",
@@ -34,7 +36,7 @@ export function ExploreTokens({ limit }: Readonly<{ limit: number }>) {
       <div className="filter-bar" aria-label="Token filters">
         <span>Network</span>
         <button className="filter-active" type="button">
-          Robinhood Chain
+          {network.name}
         </button>
         <label>
           <span className="sr-only">Token status</span>

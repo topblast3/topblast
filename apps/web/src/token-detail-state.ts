@@ -2,7 +2,7 @@ import type { AsyncState } from "./async-state";
 import { subscriptUnits } from "./number-format";
 
 export interface TokenDetail {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly address: `0x${string}`;
   readonly curve: `0x${string}`;
   readonly creator: `0x${string}`;

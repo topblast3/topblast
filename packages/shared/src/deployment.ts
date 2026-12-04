@@ -1,5 +1,6 @@
 import { parseAddress } from "./environment.js";
-import type { Address, NetworkStage } from "./types.js";
+import { getChainTarget } from "./chains.js";
+import type { Address, ChainFamily, NetworkStage } from "./types.js";
 
 export interface CoreDeploymentAddresses {
   readonly chainConfig: Address;
@@ -33,7 +34,7 @@ export interface V4InfrastructureAddresses {
 
 export interface DeploymentManifest {
   readonly schemaVersion: 1;
-  readonly chain: "robinhood";
+  readonly chain: ChainFamily;
   readonly stage: NetworkStage;
   readonly chainId: number;
   readonly deploymentBlock: bigint;
@@ -111,7 +112,10 @@ function requireInteger(value: unknown, fieldName: string): number {
 export function parseDeploymentManifest(value: unknown): DeploymentManifest {
   const record = requireRecord(value, "deployment manifest");
 
-  if (record.schemaVersion !== 1 || record.chain !== "robinhood") {
+  if (
+    record.schemaVersion !== 1 ||
+    (record.chain !== "robinhood" && record.chain !== "elysium")
+  ) {
     throw new Error("Unsupported deployment manifest identity or schema version");
   }
 
@@ -120,7 +124,7 @@ export function parseDeploymentManifest(value: unknown): DeploymentManifest {
   }
 
   const chainId = requireInteger(record.chainId, "chainId");
-  const expectedChainId = record.stage === "mainnet" ? 4_663 : 46_630;
+  const expectedChainId = getChainTarget(record.chain, record.stage).chainId;
 
   if (chainId !== expectedChainId) {
     throw new Error(`Deployment chain ID does not match ${record.stage}`);
@@ -132,7 +136,7 @@ export function parseDeploymentManifest(value: unknown): DeploymentManifest {
 
   return {
     schemaVersion: 1,
-    chain: "robinhood",
+    chain: record.chain,
     stage: record.stage,
     chainId,
     deploymentBlock: BigInt(record.deploymentBlock),

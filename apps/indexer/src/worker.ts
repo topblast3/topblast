@@ -8,13 +8,24 @@ import { indexCurveLog, type RpcLog, type WorkerContext } from "./worker-events.
 import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
 
-const chainId = 46_630;
-const deploymentBlock = 156_271_712n;
+/** Chain names for logs; one indexer instance follows exactly one chain. */
+const chainNames: Readonly<Record<number, string>> = {
+  46_630: "Robinhood Chain Testnet",
+  4_663: "Robinhood Chain",
+  99_801: "Elysium Testnet",
+  99_901: "Elysium",
+};
+/** Factory deployment block of the Robinhood testnet bootstrap (deploy/robinhood-testnet-bootstrap.json). */
+const robinhoodTestnetDeploymentBlock = 156_271_712n;
 const confirmationDepth = 2n;
 const batchSize = 500n;
-const environment = process.argv[2]
+const baseEnvironment = process.argv[2]
   ? parseEnvironment(await readFile(path.resolve(process.cwd(), process.argv[2]), "utf8"))
   : runtimeEnvironment();
+// TOPBLAST_CHAIN_ID defaults to Robinhood testnet so the existing service keeps running unchanged.
+const chainId = supportedChainId(baseEnvironment.TOPBLAST_CHAIN_ID?.trim() || "46630");
+const environment = chainScopedEnvironment(baseEnvironment, chainId);
+const deploymentBlock = startBlock(chainId);
 const rpcUrl = required("TOPBLAST_RPC_URL");
 const factory = address(required("TOPBLAST_FACTORY_ADDRESS"));
 // Optional: creator attestations are indexed once the identity registry is configured.
@@ -37,7 +48,11 @@ const workerContext: WorkerContext = {
   },
 };
 
-console.log("Topblast indexer starting on Robinhood testnet");
+const rpcChainId = await rpc.getChainId();
+if (rpcChainId !== chainId) {
+  throw new Error(`TOPBLAST_RPC_URL serves chain ${rpcChainId}, expected ${chainId}`);
+}
+console.log(`Topblast indexer starting on ${chainNames[chainId]} (${chainId})`);
 await synchronize();
 console.log("Topblast indexer is following finalized blocks");
 
@@ -144,6 +159,50 @@ function min(left: bigint, right: bigint) {
 
 function reportFailure(error: unknown) {
   console.error(error instanceof Error ? error.message : "Indexer synchronization failed");
+}
+
+/**
+ * One shared variable set serves every chain: Robinhood uses the plain names and other chains
+ * add a _<chainId> suffix (TOPBLAST_RPC_URL_99801). For a non-Robinhood chain the plain
+ * chain-specific values are dropped, so a Robinhood address or RPC can never leak into it.
+ */
+function chainScopedEnvironment(
+  source: Readonly<Record<string, string>>,
+  chain: number,
+): Record<string, string> {
+  const chainScopedKeys = [
+    "TOPBLAST_RPC_URL",
+    "TOPBLAST_FACTORY_ADDRESS",
+    "TOPBLAST_IDENTITY_REGISTRY_ADDRESS",
+    "TOPBLAST_DEPLOYMENT_BLOCK",
+  ];
+  const robinhood = chain === 46_630 || chain === 4_663;
+  const scoped: Record<string, string> = { ...source };
+  for (const key of chainScopedKeys) {
+    const suffixed = source[`${key}_${chain}`]?.trim();
+    if (suffixed) scoped[key] = suffixed;
+    else if (!robinhood) delete scoped[key];
+  }
+  return scoped;
+}
+
+function supportedChainId(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || chainNames[parsed] === undefined) {
+    throw new Error(`TOPBLAST_CHAIN_ID ${value} is not a supported Topblast chain`);
+  }
+  return parsed;
+}
+
+/** First block to scan: TOPBLAST_DEPLOYMENT_BLOCK, required for every chain but Robinhood testnet. */
+function startBlock(chain: number): bigint {
+  const configured = environment.TOPBLAST_DEPLOYMENT_BLOCK?.trim();
+  if (configured) {
+    if (!/^\d+$/u.test(configured)) throw new Error("TOPBLAST_DEPLOYMENT_BLOCK must be a block number");
+    return BigInt(configured);
+  }
+  if (chain === 46_630) return robinhoodTestnetDeploymentBlock;
+  throw new Error("TOPBLAST_DEPLOYMENT_BLOCK is required for this chain");
 }
 
 function required(name: string): string {

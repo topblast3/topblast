@@ -5,7 +5,7 @@ import { failure, type ApiResult } from "./api-result.js";
 export type TokenLifecycle = "active" | "graduating" | "graduated" | "failed";
 
 export interface TokenView {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly address: Address;
   readonly curve: Address;
   readonly creator: Address;

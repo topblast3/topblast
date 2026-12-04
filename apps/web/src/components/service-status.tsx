@@ -130,6 +130,6 @@ function statusLabel(status: HealthLevel): string {
 }
 
 function dependencyLabel(name: DependencyHealth["name"]): string {
-  if (name === "rpc") return "Robinhood RPC";
+  if (name === "rpc") return "Chain RPC";
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

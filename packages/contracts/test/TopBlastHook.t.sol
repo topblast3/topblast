@@ -20,6 +20,12 @@ contract MockHookPoolManager {
         hook.beforeInitialize(address(this), key, 1 << 96);
     }
 
+    function beforeInitializeFrom(TopBlastHook hook, address sender, PoolKey calldata key)
+        external
+    {
+        hook.beforeInitialize(sender, key, 1 << 96);
+    }
+
     function beforeSwap(TopBlastHook hook, PoolKey calldata key, SwapParams calldata params)
         external
     {
@@ -36,9 +42,31 @@ contract MockHookPoolManager {
 
 contract MockHookFactory {
     mapping(address token => address curve) public curveForToken;
+    address public graduationAdapter;
 
     function register(address token, address curve) external {
         curveForToken[token] = curve;
+    }
+
+    function setGraduationAdapter(address adapter) external {
+        graduationAdapter = adapter;
+    }
+}
+
+contract MockHookGraduationAdapter {
+    address public positionManager;
+    address public hook;
+    uint24 public lpFee;
+    int24 public tickSpacing;
+
+    constructor(address positionManager_, uint24 lpFee_, int24 tickSpacing_) {
+        positionManager = positionManager_;
+        lpFee = lpFee_;
+        tickSpacing = tickSpacing_;
+    }
+
+    function setHook(address hook_) external {
+        hook = hook_;
     }
 }
 
@@ -57,12 +85,16 @@ contract TopBlastHookTest is Test {
     using PoolIdLibrary for PoolKey;
 
     address private constant TOKEN = address(0xBEEF);
+    address private constant POSITION_MANAGER = address(0x9051);
+    uint24 private constant LP_FEE = 0;
+    int24 private constant TICK_SPACING = 60;
 
     MockHookPoolManager private manager;
     MockHookFactory private factory;
     MockHookCurve private curve;
     TopBlastFeeVault private vault;
     TopBlastHook private hook;
+    MockHookGraduationAdapter private adapter;
 
     function setUp() external {
         manager = new MockHookPoolManager();
@@ -72,6 +104,9 @@ contract TopBlastHookTest is Test {
         factory.register(TOKEN, address(curve));
         vault = _deployVault();
         hook = _mineAndDeployHook();
+        adapter = new MockHookGraduationAdapter(POSITION_MANAGER, LP_FEE, TICK_SPACING);
+        adapter.setHook(address(hook));
+        factory.setGraduationAdapter(address(adapter));
     }
 
     function testMinedAddressMatchesDeclaredPermissions() external view {
@@ -96,12 +131,60 @@ contract TopBlastHookTest is Test {
         assertTrue(hook.wiringComplete());
     }
 
-    function testRejectsCurveBeforeGraduation() external {
+    function testRegistersGraduationPoolWhileGraduating() external {
+        vault.setHook(address(hook));
+        curve.setGraduationState(1);
+        PoolKey memory key = _poolKey();
+
+        manager.beforeInitializeFrom(hook, POSITION_MANAGER, key);
+
+        assertEq(hook.tokenForPool(key.toId()), TOKEN);
+        assertEq(hook.quoteForPool(key.toId()), address(0));
+    }
+
+    function testRejectsWrongFeeWhileGraduating() external {
+        vault.setHook(address(hook));
+        curve.setGraduationState(1);
+        PoolKey memory key = _poolKey();
+        key.fee = 3000;
+
+        vm.expectRevert(TopBlastHook.InvalidPool.selector);
+        manager.beforeInitializeFrom(hook, POSITION_MANAGER, key);
+    }
+
+    function testRejectsWrongTickSpacingWhileGraduating() external {
+        vault.setHook(address(hook));
+        curve.setGraduationState(1);
+        PoolKey memory key = _poolKey();
+        key.tickSpacing = 10;
+
+        vm.expectRevert(TopBlastHook.InvalidPool.selector);
+        manager.beforeInitializeFrom(hook, POSITION_MANAGER, key);
+    }
+
+    function testRejectsOtherSenderWhileGraduating() external {
         vault.setHook(address(hook));
         curve.setGraduationState(1);
 
         vm.expectRevert(TopBlastHook.InvalidPool.selector);
-        manager.beforeInitialize(hook, _poolKey());
+        manager.beforeInitializeFrom(hook, address(0xBAD), _poolKey());
+    }
+
+    function testRejectsWhileGraduatingWhenAdapterUsesAnotherHook() external {
+        vault.setHook(address(hook));
+        curve.setGraduationState(1);
+        adapter.setHook(address(0xDEAD));
+
+        vm.expectRevert(TopBlastHook.InvalidPool.selector);
+        manager.beforeInitializeFrom(hook, POSITION_MANAGER, _poolKey());
+    }
+
+    function testRejectsCurveBeforeGraduationStarts() external {
+        vault.setHook(address(hook));
+        curve.setGraduationState(0);
+
+        vm.expectRevert(TopBlastHook.InvalidPool.selector);
+        manager.beforeInitializeFrom(hook, POSITION_MANAGER, _poolKey());
     }
 
     function testCollectsProtocolAndCreatorFeesAfterWiring() external {
@@ -144,8 +227,8 @@ contract TopBlastHookTest is Test {
         return PoolKey({
             currency0: Currency.wrap(address(0)),
             currency1: Currency.wrap(TOKEN),
-            fee: 0,
-            tickSpacing: 60,
+            fee: LP_FEE,
+            tickSpacing: TICK_SPACING,
             hooks: IHooks(address(hook))
         });
     }

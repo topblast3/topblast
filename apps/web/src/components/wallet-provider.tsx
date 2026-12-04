@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 
-import { webNetworks } from "../network-state";
+import { webNetworkList } from "../network-state";
 import {
   parseHexChainId,
   parseWalletAccount,
@@ -269,7 +269,7 @@ export function WalletProvider({
             {
               chainId: chainIdHex(network.chainId),
               chainName: network.name,
-              nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+              nativeCurrency: { ...network.nativeCurrency, decimals: 18 },
               rpcUrls: [network.rpcUrl],
               blockExplorerUrls: [network.explorerUrl],
             },
@@ -385,18 +385,17 @@ function loadWalletConnect(): Promise<WalletConnectProvider> {
   ])
     .then(async ([{ EthereumProvider }, id]) => {
       const origin = window.location.origin;
-      const { testnet, mainnet } = webNetworks;
+      const [first, ...rest] = webNetworkList.map((network) => network.chainId);
       const provider = await EthereumProvider.init({
         projectId: id,
-        optionalChains: [testnet.chainId, mainnet.chainId],
-        rpcMap: {
-          [String(testnet.chainId)]: testnet.rpcUrl,
-          [String(mainnet.chainId)]: mainnet.rpcUrl,
-        },
+        optionalChains: [first as number, ...rest],
+        rpcMap: Object.fromEntries(
+          webNetworkList.map((network) => [String(network.chainId), network.rpcUrl]),
+        ),
         showQrModal: true,
         metadata: {
           name: "Topblast",
-          description: "Fixed-supply token launchpad for Robinhood Chain.",
+          description: "Fixed-supply token launchpad for Robinhood Chain and Elysium.",
           url: origin,
           icons: [`${origin}/topblast-logo-192.png`],
         },

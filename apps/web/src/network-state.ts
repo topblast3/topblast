@@ -1,10 +1,16 @@
 export type WebNetworkStage = "testnet" | "mainnet";
+export type WebChain = "robinhood" | "elysium";
+export type WebNetworkKey = `${WebChain}-${WebNetworkStage}`;
+export type NativeSymbol = "ETH" | "HYPE";
 
 export interface WebNetwork {
+  readonly key: WebNetworkKey;
+  readonly chain: WebChain;
   readonly stage: WebNetworkStage;
-  readonly chainId: 46_630 | 4_663;
+  readonly chainId: 46_630 | 4_663 | 99_801 | 99_901;
   readonly name: string;
   readonly shortName: string;
+  readonly nativeCurrency: { readonly name: string; readonly symbol: NativeSymbol };
   readonly explorerUrl: string;
   readonly rpcUrl: string;
   readonly graduationThreshold: string;
@@ -12,39 +18,95 @@ export interface WebNetwork {
   readonly swapRouterAddress: `0x${string}` | null;
 }
 
-export const networkStorageKey = "topblast.network-stage.v1";
+export const networkStorageKey = "topblast.network.v2";
 
+const ether = { name: "Ether", symbol: "ETH" } as const;
+const hype = { name: "HYPE", symbol: "HYPE" } as const;
+
+/**
+ * Every network Topblast runs on. A network without a factory address is listed but not
+ * yet deployed, so launches and trades stay disabled there.
+ */
 export const webNetworks = {
-  testnet: {
+  "robinhood-testnet": {
+    key: "robinhood-testnet",
+    chain: "robinhood",
     stage: "testnet",
     chainId: 46_630,
     name: "Robinhood Chain Testnet",
-    shortName: "Testnet",
+    shortName: "Robinhood Testnet",
+    nativeCurrency: ether,
     explorerUrl: "https://explorer.testnet.chain.robinhood.com",
     rpcUrl: "https://rpc.testnet.chain.robinhood.com",
     graduationThreshold: "0.1 ETH",
     factoryAddress: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
     swapRouterAddress: "0x2E51a77C0359891f44c7302343603EE0354aBd7b",
   },
-  mainnet: {
+  "robinhood-mainnet": {
+    key: "robinhood-mainnet",
+    chain: "robinhood",
     stage: "mainnet",
     chainId: 4_663,
     name: "Robinhood Chain",
-    shortName: "Mainnet",
+    shortName: "Robinhood",
+    nativeCurrency: ether,
     explorerUrl: "https://robinhoodchain.blockscout.com",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     graduationThreshold: "0.62 ETH",
     factoryAddress: null,
     swapRouterAddress: null,
   },
-} as const satisfies Record<WebNetworkStage, WebNetwork>;
+  "elysium-testnet": {
+    key: "elysium-testnet",
+    chain: "elysium",
+    stage: "testnet",
+    chainId: 99_801,
+    name: "Elysium Testnet",
+    shortName: "Elysium Testnet",
+    nativeCurrency: hype,
+    explorerUrl: "https://elysium.kinetiq.xyz/testnet-explorer",
+    rpcUrl: "https://testnet-rpc.elysium.kinetiq.xyz",
+    graduationThreshold: "3 HYPE",
+    factoryAddress: null,
+    swapRouterAddress: null,
+  },
+  "elysium-mainnet": {
+    key: "elysium-mainnet",
+    chain: "elysium",
+    stage: "mainnet",
+    chainId: 99_901,
+    name: "Elysium",
+    shortName: "Elysium",
+    nativeCurrency: hype,
+    explorerUrl: "https://elysium.kinetiq.xyz/explorer",
+    rpcUrl: "https://rpc.elysium.kinetiq.xyz",
+    graduationThreshold: "18 HYPE",
+    factoryAddress: null,
+    swapRouterAddress: null,
+  },
+} as const satisfies Record<WebNetworkKey, WebNetwork>;
 
-export function parseNetworkStage(value: unknown): WebNetworkStage | null {
-  return value === "testnet" || value === "mainnet" ? value : null;
+export const webNetworkList: readonly WebNetwork[] = Object.values(webNetworks);
+
+export function networkByChainId(chainId: number): WebNetwork | null {
+  return webNetworkList.find((network) => network.chainId === chainId) ?? null;
 }
 
-export function initialNetworkStage(value: string | undefined): WebNetworkStage {
-  return value === "mainnet" ? "mainnet" : "testnet";
+/** Native currency symbol of a chain; ETH for unknown chains. */
+export function nativeSymbol(chainId: number): NativeSymbol {
+  return networkByChainId(chainId)?.nativeCurrency.symbol ?? "ETH";
+}
+
+/** Accepts a network key; the older "testnet"/"mainnet" values mean Robinhood. */
+export function parseNetworkKey(value: unknown): WebNetworkKey | null {
+  if (value === "testnet") return "robinhood-testnet";
+  if (value === "mainnet") return "robinhood-mainnet";
+  return typeof value === "string" && value in webNetworks ? (value as WebNetworkKey) : null;
+}
+
+/** NEXT_PUBLIC_TOPBLAST_STAGE may hold a network key or a Robinhood stage. */
+export function initialNetworkKey(value: string | undefined): WebNetworkKey {
+  return parseNetworkKey(value) ?? "robinhood-testnet";
 }
 
 export function officialXProfile(value = process.env.NEXT_PUBLIC_TOPBLAST_X_URL): {

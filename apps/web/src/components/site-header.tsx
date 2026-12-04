@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
-import { officialXProfile } from "../network-state";
+import { officialXProfile, parseNetworkKey, webNetworkList } from "../network-state";
 import { useWallet } from "./wallet-provider";
 
 export function SiteHeader() {
@@ -62,13 +62,17 @@ function ApplicationHeader() {
       <label className="chain-selector">
         <span className="sr-only">Active network</span>
         <select
-          value={network.stage}
-          onChange={(event) =>
-            selectNetwork(event.target.value === "mainnet" ? "mainnet" : "testnet")
-          }
+          value={network.key}
+          onChange={(event) => {
+            const key = parseNetworkKey(event.target.value);
+            if (key !== null) selectNetwork(key);
+          }}
         >
-          <option value="testnet">Testnet · 46630</option>
-          <option value="mainnet">Mainnet · 4663</option>
+          {webNetworkList.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.shortName} · {option.chainId}
+            </option>
+          ))}
         </select>
       </label>
       <XLink className="header-social-link" />
@@ -221,7 +225,7 @@ function Brand() {
     <Link className="wordmark" href="/" aria-label="Topblast home">
       <img className="wordmark-symbol" src="/topblast-logo-192.png" alt="" width="48" height="48" />
       <strong>Topblast</strong>
-      <small>Robinhood</small>
+      <small>Multichain</small>
     </Link>
   );
 }

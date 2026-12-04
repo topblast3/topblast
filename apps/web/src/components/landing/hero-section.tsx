@@ -102,6 +102,7 @@ const marqueeItems = [
   "LP burned forever",
   "Buyback & burn",
   "Robinhood Chain",
+  "Elysium",
 ];
 
 export function GuaranteeMarquee() {

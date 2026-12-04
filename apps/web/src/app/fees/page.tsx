@@ -4,7 +4,7 @@ import { FeeCalculator } from "../../components/fee-calculator";
 
 export const metadata: Metadata = {
   title: "Fees",
-  description: "Understand Topblast protocol and creator fees on Robinhood Chain.",
+  description: "Understand Topblast protocol and creator fees on Robinhood Chain and Elysium.",
 };
 
 export default function FeesPage() {
@@ -30,7 +30,7 @@ export default function FeesPage() {
         <ol>
           <li>
             <strong>Curve trading</strong>
-            <span>Protocol and creator fees are separated from each ETH trade.</span>
+            <span>Protocol and creator fees are separated from each trade, in ETH on Robinhood Chain and HYPE on Elysium.</span>
           </li>
           <li>
             <strong>Automatic graduation</strong>

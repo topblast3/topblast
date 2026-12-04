@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { calculateFeeBreakdown, maximumCreatorFeeBps } from "../../fee-model";
+import { useNetwork } from "../network-provider";
 
 const volumeSteps = [1, 5, 10, 25, 50, 100, 250, 500, 1_000] as const;
 
@@ -13,6 +14,7 @@ export function EarningsSimulator() {
   const [creatorBps, setCreatorBps] = useState(200);
   const volume = volumeSteps[volumeIndex] ?? 50;
   const fees = calculateFeeBreakdown(volume, creatorBps);
+  const native = useNetwork().network.nativeCurrency.symbol;
 
   return (
     <div className="simulator" data-pull data-pull-label="Earnings simulator" data-glow>
@@ -20,7 +22,7 @@ export function EarningsSimulator() {
         <RangeField
           id={`${id}-volume`}
           label="Trading volume"
-          value={`${formatEth(volume)} ETH`}
+          value={`${formatEth(volume)} ${native}`}
           input={{ min: 0, max: volumeSteps.length - 1, step: 1, value: volumeIndex }}
           onChange={setVolumeIndex}
         />
@@ -88,11 +90,12 @@ function Result({
   value,
   accent = false,
 }: Readonly<{ label: string; value: number; accent?: boolean }>) {
+  const native = useNetwork().network.nativeCurrency.symbol;
   return (
     <div className={accent ? "simulator-result-accent" : undefined}>
       <dt>{label}</dt>
       <dd>
-        {formatEth(value)} <small>ETH</small>
+        {formatEth(value)} <small>{native}</small>
       </dd>
     </div>
   );

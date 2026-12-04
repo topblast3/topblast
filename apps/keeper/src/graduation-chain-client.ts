@@ -17,7 +17,7 @@ export interface GraduationChainClientOptions {
   readonly gasBufferBps: number;
 }
 
-export class RobinhoodGraduationClient implements GraduationChainClient {
+export class GraduationChainClient implements GraduationChainClient {
   readonly #transport: GraduationTransport;
   readonly #gasBufferBps: number;
   readonly #gasEstimates = new Map<Address, bigint>();
@@ -80,14 +80,18 @@ export function mapGraduationError(error: unknown): OperationFailure {
   const message = readableError(error);
   const normalized = message.toLowerCase();
 
+  // A keeper wallet that runs dry is topped up by operators; keep the token queued.
   if (normalized.includes("insufficient funds")) {
-    return { code: "insufficient-balance", message, retryable: false };
+    return { code: "insufficient-balance", message, retryable: true };
   }
   if (normalized.includes("adapter") && normalized.includes("unavailable")) {
     return { code: "adapter-unavailable", message, retryable: false };
   }
+  // graduate() is permissionless and idempotent, so an unexpected revert (stale RPC state,
+  // a reorg, a racing graduation) is retried with backoff until KEEPER_MAX_ATTEMPTS
+  // instead of leaving the token stuck on its curve after a single failure.
   if (normalized.includes("revert")) {
-    return { code: "simulation-failed", message, retryable: false };
+    return { code: "simulation-failed", message, retryable: true };
   }
   return { code: "rpc-unavailable", message, retryable: true };
 }
@@ -102,7 +106,16 @@ function failed<T>(
 
 function readableError(error: unknown): string {
   if (error instanceof Error && error.message.trim().length > 0) return error.message;
-  return "Robinhood RPC request failed";
+  return "Chain RPC request failed";
+}
+
+/** One log-safe line for a failure: no URLs (RPC keys live in them), bounded length. */
+export function loggableFailureMessage(message: string): string {
+  return message
+    .replace(/[a-z]+:\/\/\S+/giu, "<url>")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 300);
 }
 
 function validateGasBuffer(bufferBps: number): void {

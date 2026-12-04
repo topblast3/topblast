@@ -11,7 +11,7 @@ const terms = [
   },
   {
     title: "Testnet assets",
-    text: "Robinhood Chain Testnet assets, including ETH and every token launched on testnet, have no monetary value and cannot be redeemed for real assets.",
+    text: "Testnet assets on Robinhood Chain Testnet and Elysium Testnet, including ETH, HYPE and every token launched on testnet, have no monetary value and cannot be redeemed for real assets.",
   },
   {
     title: "No investment advice",

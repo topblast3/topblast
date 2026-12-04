@@ -6,7 +6,7 @@ import { NetworkProvider } from "../components/network-provider";
 import { SiteHeader, XIcon } from "../components/site-header";
 import { TransactionResultProvider } from "../components/transaction-result-provider";
 import { WalletProvider } from "../components/wallet-provider";
-import { initialNetworkStage, officialXProfile } from "../network-state";
+import { initialNetworkKey, officialXProfile } from "../network-state";
 import { walletConnectProjectId } from "../wallet-state";
 import "./styles.css";
 import "./experience.css";
@@ -16,12 +16,13 @@ import "./pull.css";
 
 export const metadata: Metadata = {
   applicationName: "Topblast",
-  title: { default: "Topblast — Launch on Robinhood Chain", template: "%s — Topblast" },
+  title: { default: "Topblast — Launch on Robinhood Chain and Elysium", template: "%s — Topblast" },
   description:
-    "Launch and trade fixed-supply community tokens on Robinhood Chain with automatic liquidity graduation.",
+    "Launch and trade fixed-supply community tokens on Robinhood Chain and Elysium with automatic liquidity graduation.",
   category: "finance",
   keywords: [
     "Robinhood Chain",
+    "Elysium",
     "token launchpad",
     "bonding curve",
     "Uniswap v4",
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const initialStage = initialNetworkStage(process.env.NEXT_PUBLIC_TOPBLAST_STAGE);
+  const initialKey = initialNetworkKey(process.env.NEXT_PUBLIC_TOPBLAST_STAGE);
   // Only a yes/no flag reaches the browser; the project ID itself stays on the server.
   const walletConnectEnabled =
     walletConnectProjectId(process.env.WALLETCONNECT_PROJECT_ID) !== null;
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
-        <NetworkProvider initialStage={initialStage}>
+        <NetworkProvider initialKey={initialKey}>
           <WalletProvider walletConnectEnabled={walletConnectEnabled}>
             <TransactionResultProvider>
               <a className="skip-link" href="#main">
@@ -57,7 +58,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
                   <img src="/topblast-logo-192.png" alt="" width="56" height="56" />
                   <span>
                     <strong>Topblast</strong>
-                    <small>Built for Robinhood Chain.</small>
+                    <small>Built for Robinhood Chain and Elysium.</small>
                   </span>
                 </Link>
                 <nav aria-label="Footer navigation">

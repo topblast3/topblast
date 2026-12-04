@@ -1,4 +1,4 @@
-import type { Address, NetworkStage } from "./types.js";
+import type { Address, ChainFamily, NetworkStage } from "./types.js";
 
 export interface LiquiditySecurity {
   readonly type: "burn";
@@ -17,7 +17,7 @@ export interface TokenSecurity {
 export interface PartnerLaunchpadManifest {
   readonly schemaVersion: 1;
   readonly name: "Topblast";
-  readonly chain: "robinhood";
+  readonly chain: ChainFamily;
   readonly stage: NetworkStage;
   readonly factory: Address;
   readonly website: string;

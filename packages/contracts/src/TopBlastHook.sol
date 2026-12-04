@@ -34,6 +34,13 @@ interface ITopBlastHookVault is ITopBlastFeeVault {
     function hook() external view returns (address);
 }
 
+interface ITopBlastHookGraduationAdapter {
+    function positionManager() external view returns (address);
+    function hook() external view returns (address);
+    function lpFee() external view returns (uint24);
+    function tickSpacing() external view returns (int24);
+}
+
 /// @notice Admits only graduated Topblast pools and accounts for post-graduation fees.
 contract TopBlastHook is BaseHook {
     using PoolIdLibrary for PoolKey;
@@ -47,6 +54,11 @@ contract TopBlastHook is BaseHook {
     event TopBlastPoolRegistered(
         bytes32 indexed poolId, address indexed token, address indexed quote
     );
+
+    /// @dev Curve.graduate() sets state 1 before calling the adapter and 2 after the pool
+    ///      is seeded, so the graduation's own pool is initialized while the curve is at 1.
+    uint8 public constant GRADUATION_STATE_GRADUATING = 1;
+    uint8 public constant GRADUATION_STATE_GRADUATED = 2;
 
     ITopBlastLaunchFactory public immutable factory;
     ITopBlastHookVault public immutable feeVault;
@@ -76,13 +88,13 @@ contract TopBlastHook is BaseHook {
         return feeVault.hook() == address(this);
     }
 
-    function _beforeInitialize(address, PoolKey calldata key, uint160)
+    function _beforeInitialize(address sender, PoolKey calldata key, uint160)
         internal
         override
         returns (bytes4)
     {
         if (!wiringComplete()) revert WiringIncomplete();
-        (address token, address quote) = _validatePool(key);
+        (address token, address quote) = _validatePool(sender, key);
         PoolId poolId = key.toId();
         tokenForPool[poolId] = token;
         quoteForPool[poolId] = quote;
@@ -157,7 +169,7 @@ contract TopBlastHook is BaseHook {
         if (token == address(0)) revert PoolNotRegistered();
     }
 
-    function _validatePool(PoolKey calldata key)
+    function _validatePool(address sender, PoolKey calldata key)
         private
         view
         returns (address token, address quote)
@@ -170,10 +182,30 @@ contract TopBlastHook is BaseHook {
 
         (token, quote) = curve0 != address(0) ? (currency0, currency1) : (currency1, currency0);
         address curve = curve0 != address(0) ? curve0 : curve1;
-        if (
-            ITopBlastHookCurve(curve).graduationState() != 2
-                || ITopBlastHookCurve(curve).quote() != quote || quote != address(0)
-        ) revert InvalidPool();
+        if (ITopBlastHookCurve(curve).quote() != quote || quote != address(0)) {
+            revert InvalidPool();
+        }
+
+        uint8 state = ITopBlastHookCurve(curve).graduationState();
+        if (state == GRADUATION_STATE_GRADUATED) return (token, quote);
+        if (state != GRADUATION_STATE_GRADUATING || !_isGraduationPoolInit(sender, key)) {
+            revert InvalidPool();
+        }
+    }
+
+    /// @dev During graduation only the adapter's own pool may be created: initialized by the
+    ///      adapter's PositionManager, through this hook, with the adapter's fee and spacing.
+    function _isGraduationPoolInit(address sender, PoolKey calldata key)
+        private
+        view
+        returns (bool)
+    {
+        address adapter = factory.graduationAdapter();
+        if (adapter.code.length == 0) return false;
+        ITopBlastHookGraduationAdapter graduation = ITopBlastHookGraduationAdapter(adapter);
+        return sender == graduation.positionManager() && graduation.hook() == address(this)
+            && address(key.hooks) == address(this) && key.fee == graduation.lpFee()
+            && key.tickSpacing == graduation.tickSpacing();
     }
 
     function _absolute(int256 value) private pure returns (uint256) {

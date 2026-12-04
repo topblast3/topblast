@@ -2,30 +2,40 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  initialNetworkStage,
+  initialNetworkKey,
+  nativeSymbol,
   networkStorageKey,
   officialXProfile,
-  parseNetworkStage,
+  parseNetworkKey,
   webNetworks,
 } from "../src/network-state";
 
-test("network state accepts only supported Robinhood environments", () => {
-  assert.equal(parseNetworkStage("testnet"), "testnet");
-  assert.equal(parseNetworkStage("mainnet"), "mainnet");
-  assert.equal(parseNetworkStage("local"), null);
-  assert.equal(parseNetworkStage(null), null);
+test("network state accepts only supported Robinhood and Elysium networks", () => {
+  assert.equal(parseNetworkKey("testnet"), "robinhood-testnet");
+  assert.equal(parseNetworkKey("mainnet"), "robinhood-mainnet");
+  assert.equal(parseNetworkKey("elysium-testnet"), "elysium-testnet");
+  assert.equal(parseNetworkKey("local"), null);
+  assert.equal(parseNetworkKey(null), null);
 });
 
-test("network state defaults safely to testnet", () => {
-  assert.equal(initialNetworkStage(undefined), "testnet");
-  assert.equal(initialNetworkStage("unexpected"), "testnet");
-  assert.equal(initialNetworkStage("mainnet"), "mainnet");
+test("network state defaults safely to Robinhood testnet", () => {
+  assert.equal(initialNetworkKey(undefined), "robinhood-testnet");
+  assert.equal(initialNetworkKey("unexpected"), "robinhood-testnet");
+  assert.equal(initialNetworkKey("mainnet"), "robinhood-mainnet");
+  assert.equal(initialNetworkKey("elysium-testnet"), "elysium-testnet");
+});
+
+test("Elysium networks use HYPE and the Kinetiq chain IDs", () => {
+  assert.equal(webNetworks["elysium-testnet"].chainId, 99_801);
+  assert.equal(webNetworks["elysium-mainnet"].chainId, 99_901);
+  assert.equal(nativeSymbol(99_801), "HYPE");
+  assert.equal(nativeSymbol(46_630), "ETH");
 });
 
 test("network definitions use an isolated Topblast storage key", () => {
-  assert.equal(networkStorageKey, "topblast.network-stage.v1");
-  assert.equal(webNetworks.testnet.chainId, 46_630);
-  assert.equal(webNetworks.mainnet.chainId, 4_663);
+  assert.equal(networkStorageKey, "topblast.network.v2");
+  assert.equal(webNetworks["robinhood-testnet"].chainId, 46_630);
+  assert.equal(webNetworks["robinhood-mainnet"].chainId, 4_663);
 });
 
 test("official X profile normalizes configured handles and URLs", () => {

@@ -1,7 +1,7 @@
 import type { Hex, TopBlastEvent } from "./events.js";
 
 export interface IndexedBlock {
-  readonly chainId: 4_663 | 46_630;
+  readonly chainId: 4_663 | 46_630 | 99_901 | 99_801;
   readonly number: bigint;
   readonly hash: Hex;
   readonly parentHash: Hex;

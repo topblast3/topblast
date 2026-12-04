@@ -1,5 +1,30 @@
-# Railway testnet shared variables
+# Railway testnet shared variables, for every service and every chain.
 # Store the real values in Railway, never in this file.
-TOPBLAST_RPC_URL=
+# Robinhood Chain Testnet uses the plain names. Elysium Testnet uses the same names with a
+# _99801 suffix. A service picks its chain with TOPBLAST_CHAIN_ID (a service variable, not shared).
+
+# --- Shared ---
 TOPBLAST_ALLOWED_ORIGINS=
 NEXT_PUBLIC_TOPBLAST_API_URL=
+TOPBLAST_ADDITIONAL_CHAIN_IDS=99801
+
+# --- Robinhood Chain Testnet (46630) ---
+TOPBLAST_RPC_URL=
+
+# --- Elysium Testnet (99801) ---
+TOPBLAST_RPC_URL_99801=
+TOPBLAST_FACTORY_ADDRESS_99801=
+TOPBLAST_DEPLOYMENT_BLOCK_99801=
+TOPBLAST_HOOK_ADDRESS_99801=
+TOPBLAST_V4_POOL_MANAGER_99801=
+TOPBLAST_V4_POSITION_MANAGER_99801=
+TOPBLAST_V4_UNIVERSAL_ROUTER_99801=
+TOPBLAST_V4_PERMIT2_99801=
+TOPBLAST_IDENTITY_REGISTRY_ADDRESS_99801=
+TOPBLAST_ATTESTER_PRIVATE_KEY_99801=
+TOPBLAST_KEEPER_PRIVATE_KEY_99801=
+TOPBLAST_GRADUATION_KEEPER_ENABLED_99801=true
+
+# --- Service variables ---
+# backend, indexer, keeper (Robinhood): TOPBLAST_CHAIN_ID=46630
+# indexer-elysium, keeper-elysium (new services, same images): TOPBLAST_CHAIN_ID=99801
