@@ -25,7 +25,7 @@ export interface LaunchCapabilityConfiguration {
   readonly xRedirectUri: string | null;
   readonly webBaseUrl: string;
   readonly chainId: number;
-  /** Null when ATTESTER_PRIVATE_KEY or IDENTITY_REGISTRY_ADDRESS is not set. */
+  /** Null when TOPBLAST_ATTESTER_PRIVATE_KEY or TOPBLAST_IDENTITY_REGISTRY_ADDRESS is not set. */
   readonly attester: Attester | null;
 }
 

@@ -143,12 +143,12 @@ async function probe(
  * them the attestation endpoints answer 503 and launches still work.
  */
 function readAttester() {
-  const privateKey = optionalEnvironment("ATTESTER_PRIVATE_KEY");
-  const registry = optionalEnvironment("IDENTITY_REGISTRY_ADDRESS");
+  const privateKey = optionalEnvironment("TOPBLAST_ATTESTER_PRIVATE_KEY");
+  const registry = optionalEnvironment("TOPBLAST_IDENTITY_REGISTRY_ADDRESS");
   if (!privateKey || !registry) return null;
-  if (!/^0x[a-fA-F0-9]{64}$/u.test(privateKey)) throw new Error("ATTESTER_PRIVATE_KEY is invalid");
+  if (!/^0x[a-fA-F0-9]{64}$/u.test(privateKey)) throw new Error("TOPBLAST_ATTESTER_PRIVATE_KEY is invalid");
   if (!/^0x[a-fA-F0-9]{40}$/u.test(registry))
-    throw new Error("IDENTITY_REGISTRY_ADDRESS must be an EVM address");
+    throw new Error("TOPBLAST_IDENTITY_REGISTRY_ADDRESS must be an EVM address");
   const attester = createAttester({
     chainId: configuration.chainId,
     rpcUrl: configuration.rpcUrl,
@@ -156,7 +156,7 @@ function readAttester() {
     attesterPrivateKey: privateKey as `0x${string}`,
   });
   void attester.isConfiguredAttester().then((ok) => {
-    if (!ok) console.error("ATTESTER_PRIVATE_KEY is not the attester of IDENTITY_REGISTRY_ADDRESS");
+    if (!ok) console.error("TOPBLAST_ATTESTER_PRIVATE_KEY is not the attester of TOPBLAST_IDENTITY_REGISTRY_ADDRESS");
   });
   return attester;
 }
