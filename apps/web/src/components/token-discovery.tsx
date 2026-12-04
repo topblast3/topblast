@@ -30,6 +30,9 @@ interface TokenActivity {
   readonly trades: readonly ChartTrade[];
   readonly volume24hWei: bigint;
   readonly trades24h: number;
+  /** Volume of the 24 hours ending at the latest trade, kept when the last day was quiet. */
+  readonly lastActiveVolumeWei: bigint;
+  readonly lastTradeAt: number | null;
 }
 
 export type TokenStatusFilter = "all" | TokenListItem["lifecycle"];
@@ -42,8 +45,8 @@ export interface TokenDiscoveryFilters {
 }
 
 const defaultFilters: TokenDiscoveryFilters = { status: "all", sort: "newest", query: "" };
-/** Recent trades read once for every card (sparkline, 24h volume, trending order). */
-const recentTradeLimit = 1_000;
+/** Trades read per card (sparkline, 24h volume, trending order). The API allows at most 100. */
+const recentTradeLimit = 100;
 const dayMs = 24 * 60 * 60 * 1_000;
 
 export function TokenDiscovery({
@@ -92,26 +95,38 @@ export function TokenDiscovery({
     return () => controller.abort();
   }, [load]);
 
+  const tokenKeys = state.status === "success" ? state.data.map((item) => item.address).join(",") : "";
   useEffect(() => {
     const controller = new AbortController();
     setActivity(null);
+    if (!tokenKeys) return () => controller.abort();
     void (async () => {
-      try {
-        const response = await fetch(tradesEndpoint(network.chainId), {
-          headers: { accept: "application/json" },
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const payload = (await response.json()) as { ok?: boolean; data?: readonly ListTrade[] };
-        if (!response.ok || !payload.ok || !payload.data) return;
-        setActivity(groupActivity(payload.data));
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        console.error("Topblast recent trades request failed", error);
-      }
+      const addresses = tokenKeys.split(",");
+      const results = await Promise.all(
+        addresses.map(async (address) => {
+          try {
+            const response = await fetch(tradesEndpoint(network.chainId, address), {
+              headers: { accept: "application/json" },
+              cache: "no-store",
+              signal: controller.signal,
+            });
+            const payload = (await response.json()) as { ok?: boolean; data?: readonly ListTrade[] };
+            if (!response.ok || !payload.ok || !payload.data) {
+              console.error("Topblast token trades were rejected", { token: address, status: response.status });
+              return [] as const;
+            }
+            return payload.data.map((trade) => ({ ...trade, token: trade.token ?? (address as `0x${string}`) }));
+          } catch (error) {
+            if (!controller.signal.aborted) console.error("Topblast token trades request failed", error);
+            return [] as const;
+          }
+        }),
+      );
+      if (controller.signal.aborted) return;
+      setActivity(groupActivity(results.flat()));
     })();
     return () => controller.abort();
-  }, [network.chainId]);
+  }, [network.chainId, tokenKeys]);
 
   const view = presentTokenList(state);
   const items = view.kind === "content" ? applyFilters(view.items, filters, activity) : [];
@@ -160,10 +175,7 @@ export function TokenDiscovery({
                     : formatMarketCap(token.marketCapWei, ethUsd)}
                 </dd>
               </div>
-              <div>
-                <dt>Volume 24h</dt>
-                <dd>{activity === null ? "…" : formatEth(tokenActivity?.volume24hWei ?? 0n)}</dd>
-              </div>
+              <VolumeStat activity={tokenActivity} loading={activity === null} />
             </dl>
             <div className="progress-copy">
               <span>Graduation progress</span>
@@ -182,6 +194,46 @@ export function TokenDiscovery({
           </Link>
         );
       })}
+    </div>
+  );
+}
+
+/** 24h volume; when the last day was quiet it keeps showing the last active day's volume. */
+function VolumeStat({
+  activity,
+  loading: isLoading,
+}: Readonly<{ activity: TokenActivity | undefined; loading: boolean }>) {
+  if (isLoading) {
+    return (
+      <div>
+        <dt>Volume 24h</dt>
+        <dd>…</dd>
+      </div>
+    );
+  }
+  if (!activity || activity.lastTradeAt === null) {
+    return (
+      <div>
+        <dt>Volume 24h</dt>
+        <dd>{formatEth(0n)}</dd>
+      </div>
+    );
+  }
+  if (activity.trades24h > 0) {
+    return (
+      <div>
+        <dt>Volume 24h</dt>
+        <dd title={`${activity.trades24h} trades in the last 24 hours`}>{formatEth(activity.volume24hWei)}</dd>
+      </div>
+    );
+  }
+  const lastTrade = new Date(activity.lastTradeAt);
+  return (
+    <div>
+      <dt>Volume · last active 24h</dt>
+      <dd title={`No trades in the last 24 hours. Last trade ${lastTrade.toLocaleString()}`}>
+        {formatEth(activity.lastActiveVolumeWei)}
+      </dd>
     </div>
   );
 }
@@ -228,18 +280,34 @@ function Sparkline({
 }
 
 function groupActivity(trades: readonly ListTrade[]): ReadonlyMap<string, TokenActivity> {
-  const since = Date.now() - dayMs;
-  const grouped = new Map<string, { trades: ChartTrade[]; volume24hWei: bigint; trades24h: number }>();
+  const byToken = new Map<string, ListTrade[]>();
   for (const trade of trades) {
     if (typeof trade.token !== "string") continue;
     const key = trade.token.toLowerCase();
-    const entry = grouped.get(key) ?? { trades: [], volume24hWei: 0n, trades24h: 0 };
-    entry.trades.push(trade);
-    if (new Date(trade.blockTimestamp).getTime() >= since && /^\d+$/u.test(trade.nativeAmount)) {
-      entry.volume24hWei += BigInt(trade.nativeAmount);
-      entry.trades24h += 1;
-    }
-    grouped.set(key, entry);
+    const list = byToken.get(key) ?? [];
+    list.push(trade);
+    byToken.set(key, list);
+  }
+  const since = Date.now() - dayMs;
+  const grouped = new Map<string, TokenActivity>();
+  for (const [key, list] of byToken) {
+    const times = list.map((trade) => new Date(trade.blockTimestamp).getTime());
+    const valid = times.filter((time) => Number.isFinite(time));
+    const lastTradeAt = valid.length > 0 ? Math.max(...valid) : null;
+    let volume24hWei = 0n;
+    let trades24h = 0;
+    let lastActiveVolumeWei = 0n;
+    list.forEach((trade, index) => {
+      const time = times[index] as number;
+      if (!/^\d+$/u.test(trade.nativeAmount) || !Number.isFinite(time)) return;
+      const amount = BigInt(trade.nativeAmount);
+      if (time >= since) {
+        volume24hWei += amount;
+        trades24h += 1;
+      }
+      if (lastTradeAt !== null && time >= lastTradeAt - dayMs) lastActiveVolumeWei += amount;
+    });
+    grouped.set(key, { trades: list, volume24hWei, trades24h, lastActiveVolumeWei, lastTradeAt });
   }
   return grouped;
 }
@@ -315,8 +383,8 @@ function tokenEndpoint(limit: number, chainId: number): string {
   return `${apiBaseUrl()}/v1/tokens?chainId=${chainId}&limit=${limit}`;
 }
 
-function tradesEndpoint(chainId: number): string {
-  return `${apiBaseUrl()}/v1/market/trades?chainId=${chainId}&limit=${recentTradeLimit}`;
+function tradesEndpoint(chainId: number, token: string): string {
+  return `${apiBaseUrl()}/v1/market/trades?chainId=${chainId}&limit=${recentTradeLimit}&token=${token}`;
 }
 
 function label(lifecycle: TokenListItem["lifecycle"]): string {
