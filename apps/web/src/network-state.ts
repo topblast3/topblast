@@ -53,8 +53,8 @@ export const webNetworks = {
     explorerUrl: "https://robinhoodchain.blockscout.com",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     graduationThreshold: "0.62 ETH",
-    factoryAddress: null,
-    swapRouterAddress: null,
+    factoryAddress: "0xE43f97E0BDf8ff40B36e1196838E09eF80d32dE8",
+    swapRouterAddress: "0xd6dA9753934c287499b9d9a034dE93412c4955D1",
   },
   "elysium-testnet": {
     key: "elysium-testnet",
