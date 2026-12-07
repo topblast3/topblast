@@ -81,8 +81,8 @@ export const webNetworks = {
     explorerUrl: "https://elysium.kinetiq.xyz/explorer",
     rpcUrl: "https://rpc.elysium.kinetiq.xyz",
     graduationThreshold: "18 HYPE",
-    factoryAddress: null,
-    swapRouterAddress: null,
+    factoryAddress: "0xB699ca9D4125CB35715Ba15199bE17131B09a564",
+    swapRouterAddress: "0xE49b9c6B8aAe69B017550C688310783168D2b48A",
   },
 } as const satisfies Record<WebNetworkKey, WebNetwork>;
 

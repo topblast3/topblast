@@ -33,27 +33,43 @@ interface IMainnetPermit2 {
 /// TopBlastUniversalRouterFork.t.sol passes against the real mainnet deployment.
 contract TopBlastMainnetUniversalRouterForkTest is TopBlastGraduationIntegrationTest {
     uint8 private constant V4_SWAP = 0x10;
-    address private constant POOL_MANAGER = 0x8366a39CC670B4001A1121B8F6A443A643e40951;
-    address private constant POSITION_MANAGER = 0x58daec3116aae6D93017bAAea7749052E8a04fA7;
-    address private constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
-    address private constant UNIVERSAL_ROUTER = 0x8876789976dEcBfCbBbe364623C63652db8C0904;
-    address private constant V4_QUOTER = 0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94;
+    uint256 private constant ROBINHOOD_MAINNET_CHAIN_ID = 4663;
+    uint256 private constant ELYSIUM_MAINNET_CHAIN_ID = 99_901;
+
+    address private v4PoolManager;
+    address private v4PositionManager;
+    address private v4Permit2;
+    address private v4UniversalRouter;
+    address private v4Quoter;
 
     function setUp() public override {
         string memory rpc = vm.envOr("TOPBLAST_MAINNET_FORK_RPC_URL", string(""));
         if (bytes(rpc).length == 0) vm.skip(true);
         vm.createSelectFork(rpc);
-        assertEq(block.chainid, 4663, "not Robinhood mainnet");
+        if (block.chainid == ROBINHOOD_MAINNET_CHAIN_ID) {
+            v4PoolManager = 0x8366a39CC670B4001A1121B8F6A443A643e40951;
+            v4PositionManager = 0x58daec3116aae6D93017bAAea7749052E8a04fA7;
+            v4Permit2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
+            v4UniversalRouter = 0x8876789976dEcBfCbBbe364623C63652db8C0904;
+            v4Quoter = 0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94;
+        } else {
+            assertEq(block.chainid, ELYSIUM_MAINNET_CHAIN_ID, "unsupported mainnet fork chain");
+            v4PoolManager = 0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1;
+            v4PositionManager = 0x1d1C51b9d07fD27d36412A2b66CC23D19Eb3E518;
+            v4Permit2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
+            v4UniversalRouter = 0x1B341FDD55d56F8E08409A2C25DDFad93Eb03C1a;
+            v4Quoter = 0x379F556c5a748BD7Cc9baF0F7A344094Ac1814f5;
+        }
         for (uint256 index; index < 5; index++) {
             address target =
-                [POOL_MANAGER, POSITION_MANAGER, PERMIT2, UNIVERSAL_ROUTER, V4_QUOTER][index];
+                [v4PoolManager, v4PositionManager, v4Permit2, v4UniversalRouter, v4Quoter][index];
             assertGt(target.code.length, 0, "official v4 contract has no code");
         }
 
-        poolManager = IPoolManager(POOL_MANAGER);
-        positionManager = PositionManager(payable(POSITION_MANAGER));
+        poolManager = IPoolManager(v4PoolManager);
+        positionManager = PositionManager(payable(v4PositionManager));
         v4Router = new PoolSwapTest(poolManager);
-        _deployTopblast(PERMIT2);
+        _deployTopblast(v4Permit2);
     }
 
     function testGraduatedPoolTradesThroughOfficialUniversalRouter() external {
@@ -76,7 +92,7 @@ contract TopBlastMainnetUniversalRouterForkTest is TopBlastGraduationIntegration
         uint256 creatorBefore = vault.creatorBalance(CREATOR);
         uint256 protocolBefore = vault.treasuryBalance() + vault.buybackBalance();
         vm.prank(TRADER);
-        IMainnetUniversalRouter(UNIVERSAL_ROUTER).execute{ value: buyIn }(
+        IMainnetUniversalRouter(v4UniversalRouter).execute{ value: buyIn }(
             abi.encodePacked(V4_SWAP),
             _inputs(key, true, buyIn, uint128(quotedBuy)),
             block.timestamp
@@ -89,11 +105,11 @@ contract TopBlastMainnetUniversalRouterForkTest is TopBlastGraduationIntegration
         uint128 sellIn = uint128(quotedBuy / 2);
         uint256 quotedSell = _quote(key, false, sellIn);
         vm.startPrank(TRADER);
-        IERC20(token).approve(PERMIT2, type(uint256).max);
-        IMainnetPermit2(PERMIT2)
-            .approve(token, UNIVERSAL_ROUTER, sellIn, uint48(block.timestamp + 600));
+        IERC20(token).approve(v4Permit2, type(uint256).max);
+        IMainnetPermit2(v4Permit2)
+            .approve(token, v4UniversalRouter, sellIn, uint48(block.timestamp + 600));
         uint256 ethBefore = TRADER.balance;
-        IMainnetUniversalRouter(UNIVERSAL_ROUTER)
+        IMainnetUniversalRouter(v4UniversalRouter)
             .execute(
                 abi.encodePacked(V4_SWAP),
                 _inputs(key, false, sellIn, uint128(quotedSell)),
@@ -110,7 +126,7 @@ contract TopBlastMainnetUniversalRouterForkTest is TopBlastGraduationIntegration
         private
         returns (uint256 amountOut)
     {
-        (amountOut,) = IV4Quoter(V4_QUOTER)
+        (amountOut,) = IV4Quoter(v4Quoter)
             .quoteExactInputSingle(
                 IV4Quoter.QuoteExactSingleParams({
                     poolKey: key, zeroForOne: zeroForOne, exactAmount: amountIn, hookData: ""

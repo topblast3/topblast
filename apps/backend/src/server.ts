@@ -22,6 +22,7 @@ const databasePool = new Pool({
   max: configuration.databasePoolMax,
   ssl: configuration.databaseSsl ? { rejectUnauthorized: false } : undefined,
 });
+pinDatabaseSchema(databasePool, process.env.DATABASE_SCHEMA);
 const rpcClient = createPublicClient({ transport: http(configuration.rpcUrl) });
 const additionalRpcClients = Object.fromEntries(
   configuration.additionalChains.map((chain) => [
@@ -214,6 +215,27 @@ function readConfiguration() {
     databaseSsl: process.env.DATABASE_SSL !== "false",
     databaseUrl: requiredEnvironment("DATABASE_URL"),
   } as const;
+}
+
+/**
+ * Mainnet and testnet share one Postgres database and are kept apart by schema
+ * (DATABASE_SCHEMA, default "public"). Every pooled connection pins its search_path before it
+ * runs a query; a connection that cannot be pinned stops the process instead of falling back to
+ * another network's schema. The Supabase session pooler (port 5432) keeps SET per connection.
+ */
+function pinDatabaseSchema(pool: Pool, value: string | undefined): string {
+  const schema = value?.trim() || "public";
+  if (!/^[a-z_][a-z0-9_]*$/u.test(schema)) {
+    throw new Error("DATABASE_SCHEMA must be a lowercase Postgres identifier");
+  }
+  pool.on("connect", (client) => {
+    client.query(`set search_path to "${schema}"`).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      console.error(`Could not select database schema ${schema}: ${reason}`);
+      process.exit(1);
+    });
+  });
+  return schema;
 }
 
 function chainConfiguration(chainId: number, suffix: string) {

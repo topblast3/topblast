@@ -47,6 +47,7 @@ const pool = new pg.Pool({
   max: Number(environment.INDEXER_DATABASE_POOL_MAX || "5"),
   ssl: { rejectUnauthorized: false },
 });
+pinDatabaseSchema(pool, environment.DATABASE_SCHEMA);
 const poolIdsPerRequest = 100;
 const rpc = createPublicClient({ transport: http(rpcUrl) });
 const workerContext: WorkerContext = {
@@ -204,6 +205,27 @@ function min(left: bigint, right: bigint) {
 
 function reportFailure(error: unknown) {
   console.error(error instanceof Error ? error.message : "Indexer synchronization failed");
+}
+
+/**
+ * Mainnet and testnet share one Postgres database and are kept apart by schema
+ * (DATABASE_SCHEMA, default "public"). Every pooled connection pins its search_path before it
+ * runs a query; a connection that cannot be pinned stops the process instead of falling back to
+ * another network's schema. The Supabase session pooler (port 5432) keeps SET per connection.
+ */
+function pinDatabaseSchema(pool: pg.Pool, value: string | undefined): string {
+  const schema = value?.trim() || "public";
+  if (!/^[a-z_][a-z0-9_]*$/u.test(schema)) {
+    throw new Error("DATABASE_SCHEMA must be a lowercase Postgres identifier");
+  }
+  pool.on("connect", (client) => {
+    client.query(`set search_path to "${schema}"`).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      console.error(`Could not select database schema ${schema}: ${reason}`);
+      process.exit(1);
+    });
+  });
+  return schema;
 }
 
 /**

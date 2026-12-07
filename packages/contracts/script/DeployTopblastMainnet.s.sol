@@ -32,15 +32,19 @@ interface ITimelockSanity {
     function getMinDelay() external view returns (uint256);
 }
 
-/// @notice Deploys and wires the Topblast core on Robinhood Chain mainnet (chain 4663).
-/// Same wiring as the testnet bootstrap; the curve calibration, LP settings and buyback cap
-/// come from .env.mainnet. Launches no tokens. Ownership is offered to the Safe (and the curve
-/// beacon to the timelock) only when those addresses pass an on-chain sanity check; otherwise
-/// the deployer stays owner and a warning is logged.
+/// @notice Deploys and wires the Topblast core on Robinhood Chain mainnet (4663) or Elysium
+/// mainnet (99901). Same wiring as the testnet bootstrap; the curve calibration, LP settings and
+/// buyback cap come from .env.mainnet. Launches no tokens. Ownership is offered to the Safe (and
+/// the curve beacon to the timelock) only when those addresses pass an on-chain sanity check;
+/// otherwise the deployer stays owner and a warning is logged.
 contract DeployTopblastMainnet is Script {
     uint256 private constant ROBINHOOD_MAINNET_CHAIN_ID = 4663;
+    uint256 private constant ELYSIUM_MAINNET_CHAIN_ID = 99_901;
     address private constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
-    bytes32 private constant PROTECTION_POLICY_ID = keccak256("TOPBLAST_MAINNET_PROTECTION_V1");
+    bytes32 private constant ROBINHOOD_PROTECTION_POLICY_ID =
+        keccak256("TOPBLAST_MAINNET_PROTECTION_V1");
+    bytes32 private constant ELYSIUM_PROTECTION_POLICY_ID =
+        keccak256("TOPBLAST_ELYSIUM_MAINNET_PROTECTION_V1");
 
     struct ExternalConfiguration {
         address positionManager;
@@ -73,7 +77,11 @@ contract DeployTopblastMainnet is Script {
     }
 
     function run() external returns (Deployment memory deployment) {
-        require(block.chainid == ROBINHOOD_MAINNET_CHAIN_ID, "Robinhood mainnet (4663) only");
+        require(
+            block.chainid == ROBINHOOD_MAINNET_CHAIN_ID ||
+                block.chainid == ELYSIUM_MAINNET_CHAIN_ID,
+            "Robinhood (4663) or Elysium (99901) mainnet only"
+        );
 
         uint256 deployerKey = vm.envUint("TOPBLAST_DEPLOYER_PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
@@ -174,9 +182,12 @@ contract DeployTopblastMainnet is Script {
         deployment.factory.setGraduationAdapter(address(deployment.graduationAdapter));
         deployment.factory.setSwapRouter(address(deployment.swapRouter));
         deployment.quoteRegistry.setQuote(address(0), true);
+        bytes32 policyId = block.chainid == ELYSIUM_MAINNET_CHAIN_ID
+            ? ELYSIUM_PROTECTION_POLICY_ID
+            : ROBINHOOD_PROTECTION_POLICY_ID;
         deployment.protectionRegistry
             .setPolicy(
-                PROTECTION_POLICY_ID,
+                policyId,
                 TopBlastProtectionPolicyRegistry.PolicyRecord({
                     windowSeconds: 300,
                     initialTaxBps: 2000,
@@ -185,7 +196,7 @@ contract DeployTopblastMainnet is Script {
                     enabled: true
                 })
             );
-        deployment.protectionRegistry.setActivePolicy(PROTECTION_POLICY_ID);
+        deployment.protectionRegistry.setActivePolicy(policyId);
         deployment.factory.activate();
         require(
             deployment.factory.wiringStatus() == deployment.factory.REQUIRED_WIRING(),
@@ -270,7 +281,7 @@ contract DeployTopblastMainnet is Script {
         LaunchConfig memory launchConfig,
         address deployer
     ) private view {
-        require(deployer.balance > 0, "Deployer has no mainnet ETH");
+        require(deployer.balance > 0, "Deployer has no native balance");
         require(configuration.treasury != address(0), "Treasury is zero");
         require(configuration.buybackOperator != address(0), "Buyback operator is zero");
         require(configuration.attester != address(0), "Attester is zero");

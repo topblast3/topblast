@@ -16,12 +16,19 @@ if ((metadata.mode & 0o077) !== 0) fail(`${path.basename(environmentPath)} must 
 const environment = parseEnvironment(await readFile(environmentPath, "utf8"));
 const databaseUrl = environment.DATABASE_URL;
 if (!databaseUrl) fail("DATABASE_URL is required");
+// Mainnet and testnet share one database and are kept apart by schema: every migration, and
+// the topblast_schema_migrations ledger itself, is created in DATABASE_SCHEMA (default public).
+const schema = environment.DATABASE_SCHEMA?.trim() || "public";
+if (!/^[a-z_][a-z0-9_]*$/u.test(schema)) fail("DATABASE_SCHEMA must be a lowercase Postgres identifier");
 
 const client = new pg.Client({ connectionString: databaseUrl, ssl: { rejectUnauthorized: false } });
 await client.connect();
 
 try {
   await client.query("select pg_advisory_lock($1)", [4_663_046_630]);
+  await client.query(`create schema if not exists "${schema}"`);
+  await client.query(`set search_path to "${schema}"`);
+  console.log(`Migrating schema ${schema}`);
   await client.query(`
     create table if not exists topblast_schema_migrations (
       name text primary key,

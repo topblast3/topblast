@@ -25,6 +25,7 @@
     "deploy:testnet": "node scripts/deploy/run-contract-deployment.mjs testnet --broadcast",
     "deploy:testnet:verify": "node scripts/deploy/verify-live-testnet.mjs",
     "deploy:robinhood-mainnet:check": "node scripts/deploy/run-mainnet-deployment.mjs",
+    "deploy:elysium-mainnet:check": "node scripts/deploy/run-mainnet-deployment.mjs --chain elysium",
     "deploy:elysium-testnet:check": "node scripts/deploy/run-contract-deployment.mjs testnet --chain elysium",
     "deploy:elysium-testnet": "node scripts/deploy/run-contract-deployment.mjs testnet --chain elysium --broadcast",
     "deploy:elysium-testnet:v4:check": "node scripts/deploy/run-contract-deployment.mjs testnet --chain elysium --deploy-uniswap-v4",

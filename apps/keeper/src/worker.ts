@@ -30,6 +30,7 @@ async function startKeeper() {
     max: integerEnvironment("KEEPER_DATABASE_POOL_MAX", 3),
     ssl: { rejectUnauthorized: false },
   });
+  pinDatabaseSchema(pool, process.env.DATABASE_SCHEMA);
   const publicClient = createPublicClient({ transport: http(rpcUrl) });
   const walletClient = createWalletClient({ account, transport: http(rpcUrl) });
   const actualChainId = await publicClient.getChainId();
@@ -203,4 +204,25 @@ function booleanEnvironment(name: string, fallback: boolean): boolean {
 
 function readableError(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown keeper error";
+}
+
+/**
+ * Mainnet and testnet share one Postgres database and are kept apart by schema
+ * (DATABASE_SCHEMA, default "public"). Every pooled connection pins its search_path before it
+ * runs a query; a connection that cannot be pinned stops the process instead of falling back to
+ * another network's schema. The Supabase session pooler (port 5432) keeps SET per connection.
+ */
+function pinDatabaseSchema(pool: pg.Pool, value: string | undefined): string {
+  const schema = value?.trim() || "public";
+  if (!/^[a-z_][a-z0-9_]*$/u.test(schema)) {
+    throw new Error("DATABASE_SCHEMA must be a lowercase Postgres identifier");
+  }
+  pool.on("connect", (client) => {
+    client.query(`set search_path to "${schema}"`).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      console.error(`Could not select database schema ${schema}: ${reason}`);
+      process.exit(1);
+    });
+  });
+  return schema;
 }
