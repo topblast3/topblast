@@ -1,3 +1,4 @@
+import { deploymentStage } from "../../network-state";
 import { DocsSection } from "./docs-blocks";
 
 const terms = [
@@ -10,6 +11,7 @@ const terms = [
     text: "Topblast is a non-custodial interface to public smart contracts. Topblast never holds your funds or private keys, and cannot reverse, cancel or refund any transaction.",
   },
   {
+    testnetOnly: true,
     title: "Testnet assets",
     text: "Testnet assets on Robinhood Chain Testnet and Elysium Testnet, including ETH, HYPE and every token launched on testnet, have no monetary value and cannot be redeemed for real assets.",
   },
@@ -56,12 +58,14 @@ export function DocsTerms() {
       lead="The rules for using the Topblast interface and contracts. Please read them carefully."
     >
       <ol className="docs-terms">
-        {terms.map((term) => (
-          <li key={term.title}>
-            <h3>{term.title}</h3>
-            <p>{term.text}</p>
-          </li>
-        ))}
+        {terms
+          .filter((term) => !("testnetOnly" in term) || deploymentStage() === "testnet")
+          .map((term) => (
+            <li key={term.title}>
+              <h3>{term.title}</h3>
+              <p>{term.text}</p>
+            </li>
+          ))}
       </ol>
     </DocsSection>
   );

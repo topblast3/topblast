@@ -109,6 +109,19 @@ export function initialNetworkKey(value: string | undefined): WebNetworkKey {
   return parseNetworkKey(value) ?? "robinhood-testnet";
 }
 
+/** Stage this deployment serves (NEXT_PUBLIC_TOPBLAST_STAGE); site copy follows it. */
+export function deploymentStage(): WebNetworkStage {
+  return webNetworks[initialNetworkKey(process.env.NEXT_PUBLIC_TOPBLAST_STAGE)].stage;
+}
+
+/** The Robinhood and Elysium networks of one stage, for copy that names both chains. */
+export function stageNetworks(stage: WebNetworkStage = deploymentStage()) {
+  return {
+    robinhood: webNetworks[`robinhood-${stage}`],
+    elysium: webNetworks[`elysium-${stage}`],
+  } as const;
+}
+
 export function officialXProfile(value = process.env.NEXT_PUBLIC_TOPBLAST_X_URL): {
   readonly url: string;
   readonly handle: string;

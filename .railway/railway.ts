@@ -80,6 +80,13 @@ const networks = {
 } as const;
 
 /**
+ * The Elysium indexer and keeper need two more Railway services, which the free plan cannot
+ * provision. Until the workspace is upgraded, only Robinhood mainnet is indexed and graduated;
+ * the backend still serves Elysium (99901) launches and quotes. Set true after upgrading.
+ */
+const elysiumWorkersEnabled = false;
+
+/**
  * Railway environment -> network. The services that served Robinhood testnet now serve mainnet:
  * Robinhood mainnet (4663) as the primary chain plus Elysium mainnet (99901). Only one environment
  * may point at mainnet, otherwise two keepers would race with the same wallet.
@@ -370,7 +377,7 @@ export default defineRailway((ctx) => {
         backend,
         indexer,
         keeper,
-        ...(mainnet ? [indexerElysium, keeperElysium] : []),
+        ...(mainnet && elysiumWorkersEnabled ? [indexerElysium, keeperElysium] : []),
       ]),
     ],
   });

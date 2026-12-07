@@ -430,12 +430,12 @@ export function LaunchForm() {
         </dl>
         <div className="notice-panel">
           <strong>
-            {network.factoryAddress ? "Testnet factory is live" : "Mainnet is locked"}
+            {network.factoryAddress ? `${network.name} factory is live` : `${network.name} is locked`}
           </strong>
           <p>
             {network.factoryAddress
               ? "Your connected wallet signs and submits the launch directly. Topblast never receives your private key."
-              : "Mainnet submission remains unavailable until the independent release gate passes."}
+              : `Launches on ${network.name} stay unavailable until its contracts pass the release gate.`}
           </p>
         </div>
         <button
@@ -456,7 +456,7 @@ export function LaunchForm() {
               ? "Confirming onchain…"
               : submission.kind === "indexing"
                 ? "Adding to Explore…"
-                : "Launch on testnet"}
+                : `Launch on ${network.shortName}`}
         </button>
         <SubmissionMessage submission={submission} explorerUrl={network.explorerUrl} />
         {wasReviewed && isValid && submission.kind === "idle" ? (

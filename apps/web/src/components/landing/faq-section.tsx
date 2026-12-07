@@ -1,4 +1,7 @@
+import { stageNetworks } from "../../network-state";
 import { SectionIntro } from "./section-intro";
+
+const { robinhood, elysium } = stageNetworks();
 
 const faqs = [
   {
@@ -14,7 +17,7 @@ const faqs = [
   {
     question: "When does a token graduate?",
     answer:
-      "When the curve's reserves reach the graduation threshold: 0.1 ETH on Robinhood Chain Testnet and 3 HYPE on Elysium Testnet. The keeper simulates and submits graduation automatically, seeding a Uniswap v4 pool.",
+      `When the curve's reserves reach the graduation threshold: ${robinhood.graduationThreshold} on ${robinhood.name} and ${elysium.graduationThreshold} on ${elysium.name}. The keeper simulates and submits graduation automatically, seeding a Uniswap v4 pool.`,
   },
   {
     question: "What happens to liquidity after graduation?",
@@ -34,7 +37,7 @@ const faqs = [
   {
     question: "Which network and wallet do I need?",
     answer:
-      "Topblast runs on Robinhood Chain Testnet (chain ID 46630), with Elysium (HYPE gas, chain ID 99801 on testnet) alongside it. Pick the network in the header. Any EVM wallet works, and the app offers a one-click network switch when your wallet is on another chain.",
+      `Topblast runs on ${robinhood.name} (chain ID ${robinhood.chainId}), with ${elysium.name} (HYPE gas, chain ID ${elysium.chainId}) alongside it. Pick the network in the header. Any EVM wallet works, and the app offers a one-click network switch when your wallet is on another chain.`,
   },
 ];
 

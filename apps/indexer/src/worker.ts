@@ -25,7 +25,6 @@ const chainNames: Readonly<Record<number, string>> = {
 /** Factory deployment block of the Robinhood testnet bootstrap (deploy/robinhood-testnet-bootstrap.json). */
 const robinhoodTestnetDeploymentBlock = 156_271_712n;
 const confirmationDepth = 2n;
-const batchSize = 500n;
 const baseEnvironment = process.argv[2]
   ? parseEnvironment(await readFile(path.resolve(process.cwd(), process.argv[2]), "utf8"))
   : runtimeEnvironment();
@@ -34,6 +33,12 @@ const chainId = supportedChainId(baseEnvironment.TOPBLAST_CHAIN_ID?.trim() || "4
 const environment = chainScopedEnvironment(baseEnvironment, chainId);
 const deploymentBlock = startBlock(chainId);
 const rpcUrl = required("TOPBLAST_RPC_URL");
+// Blocks per eth_getLogs span: TOPBLAST_INDEXER_LOG_BLOCK_RANGE (default 500). When the provider
+// rejects a span as too wide (Alchemy free tier allows 10 blocks), the span halves down to
+// minimumBatchSize and stays there, so the indexer works with any RPC plan.
+const minimumBatchSize = 10n;
+const maximumBatchSize = logBlockRange(environment.TOPBLAST_INDEXER_LOG_BLOCK_RANGE);
+let batchSize = maximumBatchSize;
 const factory = address(required("TOPBLAST_FACTORY_ADDRESS"));
 // Optional: creator attestations are indexed once the identity registry is configured.
 const identityRegistry = environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS?.trim()
@@ -87,10 +92,41 @@ async function synchronize() {
 
   while (cursor <= target) {
     const end = min(cursor + batchSize - 1n, target);
-    await indexRange(cursor, end);
+    try {
+      await indexRange(cursor, end);
+    } catch (error) {
+      if (batchSize > minimumBatchSize && isBlockRangeError(error)) {
+        batchSize = batchSize / 2n > minimumBatchSize ? batchSize / 2n : minimumBatchSize;
+        console.warn(`RPC rejected the log span; retrying with ${batchSize} blocks`);
+        continue;
+      }
+      throw error;
+    }
     console.log(`Indexed blocks ${cursor}-${end}`);
     cursor = end + 1n;
   }
+}
+
+function logBlockRange(value: string | undefined): bigint {
+  const configured = value?.trim();
+  if (!configured) return 500n;
+  if (!/^\d+$/u.test(configured)) throw new Error("TOPBLAST_INDEXER_LOG_BLOCK_RANGE must be a number");
+  const range = BigInt(configured);
+  if (range < minimumBatchSize || range > 2_000n) {
+    throw new Error(`TOPBLAST_INDEXER_LOG_BLOCK_RANGE must be between ${minimumBatchSize} and 2000`);
+  }
+  return range;
+}
+
+/** Provider errors that mean "eth_getLogs span too wide", across Alchemy, Infura and public RPCs. */
+function isBlockRangeError(error: unknown): boolean {
+  const parts: string[] = [];
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    parts.push(cause.message, (cause as { details?: unknown }).details?.toString() ?? "");
+  }
+  return /block range|range (is )?too (large|wide)|exceed(s|ed)? .*range|more than \d+ (blocks|results)|too many blocks/iu.test(
+    parts.join(" "),
+  );
 }
 
 async function nextBlock(): Promise<bigint> {

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { stageNetworks } from "../../network-state";
+
 export const metadata: Metadata = {
   title: "Security model",
   description: "Understand the Topblast contract and operational security model.",
@@ -38,13 +40,14 @@ export default function SecurityPage() {
 }
 
 function SecurityNotice() {
+  const { robinhood, elysium } = stageNetworks();
   return (
     <>
       <div className="notice-panel security-notice">
         <strong>Verify before you interact</strong>
         <p>
-          Every Topblast contract on Robinhood Chain Testnet is listed in the docs with a direct
-          explorer link. Always confirm an address there before signing.
+          Every Topblast contract on {robinhood.name} and {elysium.name} is listed in the docs with
+          a direct explorer link. Always confirm an address there before signing.
         </p>
       </div>
       <div className="information-actions">

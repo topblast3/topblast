@@ -9,11 +9,13 @@ import { DocsTerms } from "../../components/docs/docs-terms";
 import { MotionController } from "../../components/motion/motion-controller";
 import { Coin3D } from "../../components/three/coin-3d";
 import { Scene3D } from "../../components/three/scene-3d";
+import { stageNetworks } from "../../network-state";
+
+const { robinhood, elysium } = stageNetworks();
 
 export const metadata: Metadata = {
   title: "Docs",
-  description:
-    "How Topblast works, its security model, terms of use and every deployed contract address on Robinhood Chain Testnet.",
+  description: `How Topblast works, its security model, terms of use and every deployed contract address on ${robinhood.name} and ${elysium.name}.`,
 };
 
 export default function DocsPage() {

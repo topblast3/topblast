@@ -1,10 +1,12 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
+import { stageNetworks } from "../../network-state";
 import { CountUp } from "../motion/count-up";
 import PatternWaves from "../pattern-waves/PatternWaves";
 
 export function HeroSection() {
+  const live = Object.values(stageNetworks()).filter((network) => network.factoryAddress !== null);
   return (
     <section className="landing-hero" aria-labelledby="hero-title">
       <div className="hero-background" aria-hidden="true">
@@ -22,7 +24,7 @@ export function HeroSection() {
           direction={131}
         />
       </div>
-      <p className="hero-status">Live on Robinhood Chain Testnet</p>
+      <p className="hero-status">Live on {live.map((network) => network.name).join(" and ")}</p>
       <h1 id="hero-title">
         <span className="hero-line">Fair launches.</span>
         <br />
