@@ -34,7 +34,7 @@ export const robinhoodTargets = {
     name: "Robinhood Chain",
     nativeCurrency: ether,
     publicRpcUrl: "https://rpc.mainnet.chain.robinhood.com",
-    explorerUrl: "https://robinhoodchain.blockscout.com",
+    explorerUrl: "https://robin.etherscan.io",
   },
   testnet: {
     key: "robinhood-testnet",

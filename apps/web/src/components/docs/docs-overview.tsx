@@ -1,4 +1,4 @@
-import { testnetDeployment } from "../../deployments";
+import { siteDeployments } from "../../deployments";
 import { DocsCards, DocsFacts, DocsSection } from "./docs-blocks";
 
 const pillars = [
@@ -68,17 +68,27 @@ export function DocsOverview() {
             </li>
           ))}
         </ol>
-        <h3 className="docs-subheading">Curve parameters on {testnetDeployment.networkName}</h3>
-        <DocsFacts
-          items={[
-            ["Total supply", "1,000,000,000 tokens"],
-            ["Graduation threshold", `${testnetDeployment.graduationThresholdEth} ETH in reserves`],
-            ["Virtual native reserve", `${testnetDeployment.virtualNativeReserveEth} ETH`],
-            ["Virtual token reserve", `${testnetDeployment.virtualTokenReserve} tokens`],
-            ["Uniswap v4 LP fee", `${testnetDeployment.lpFee}%`],
-            ["Uniswap v4 tick spacing", String(testnetDeployment.tickSpacing)],
-          ]}
-        />
+        {siteDeployments().map((deployment) => (
+          <div key={deployment.key}>
+            <h3 className="docs-subheading">Curve parameters on {deployment.networkName}</h3>
+            <DocsFacts
+              items={[
+                ["Total supply", "1,000,000,000 tokens"],
+                [
+                  "Graduation threshold",
+                  `${deployment.graduationThreshold} ${deployment.nativeSymbol} in reserves`,
+                ],
+                [
+                  "Virtual native reserve",
+                  `${deployment.virtualNativeReserve} ${deployment.nativeSymbol}`,
+                ],
+                ["Virtual token reserve", `${deployment.virtualTokenReserve} tokens`],
+                ["Uniswap v4 LP fee", `${deployment.lpFee}%`],
+                ["Uniswap v4 tick spacing", String(deployment.tickSpacing)],
+              ]}
+            />
+          </div>
+        ))}
       </DocsSection>
     </>
   );

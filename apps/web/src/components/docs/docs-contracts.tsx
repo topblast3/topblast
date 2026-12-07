@@ -1,9 +1,9 @@
 import {
-  coreContracts,
   type DeployedContract,
+  deploymentNetworkNames,
   explorerAddressUrl,
-  testnetDeployment,
-  uniswapV4Contracts,
+  type SiteDeployment,
+  siteDeployments,
 } from "../../deployments";
 import { CopyAddressButton } from "./copy-address-button";
 import { DocsFacts, DocsSection } from "./docs-blocks";
@@ -14,34 +14,54 @@ export function DocsContracts() {
       id="contracts"
       index="05"
       title="Deployed contracts"
-      lead={`Official Topblast contracts on ${testnetDeployment.networkName}. Always confirm an address here before interacting with it.`}
+      lead={`Official Topblast contracts on ${deploymentNetworkNames()}. Always confirm an address here before interacting with it.`}
     >
+      {siteDeployments().map((deployment) => (
+        <NetworkContracts key={deployment.key} deployment={deployment} />
+      ))}
+    </DocsSection>
+  );
+}
+
+function NetworkContracts({ deployment }: Readonly<{ deployment: SiteDeployment }>) {
+  return (
+    <>
+      <h3 className="docs-subheading">{deployment.networkName}</h3>
       <DocsFacts
         items={[
-          ["Network", testnetDeployment.networkName],
-          ["Chain ID", String(testnetDeployment.chainId)],
-          ["RPC", testnetDeployment.rpcUrl],
-          ["Explorer", testnetDeployment.explorerUrl],
-          ["Deployment block", testnetDeployment.deploymentBlock.toLocaleString("en-US")],
-          ["Core contracts", String(coreContracts.length)],
+          ["Network", deployment.networkName],
+          ["Chain ID", String(deployment.chainId)],
+          ["RPC", deployment.rpcUrl],
+          ["Explorer", deployment.explorerUrl],
+          ["Deployment block", deployment.deploymentBlock.toLocaleString("en-US")],
+          ["Core contracts", String(deployment.core.length)],
         ]}
       />
-      <h3 className="docs-subheading">Topblast core</h3>
-      <ContractTable contracts={coreContracts} caption="Topblast core contracts" />
-      <h3 className="docs-subheading">Uniswap v4 infrastructure</h3>
+      <h3 className="docs-subheading">Topblast core on {deployment.networkName}</h3>
+      <ContractTable
+        contracts={deployment.core}
+        explorerUrl={deployment.explorerUrl}
+        caption={`Topblast core contracts on ${deployment.networkName}`}
+      />
+      <h3 className="docs-subheading">Uniswap v4 infrastructure on {deployment.networkName}</h3>
       <p className="docs-note">
         Third-party Uniswap v4 contracts that Topblast integrates with on this network. They are not
         operated by Topblast.
       </p>
-      <ContractTable contracts={uniswapV4Contracts} caption="Third-party Uniswap v4 contracts" />
-    </DocsSection>
+      <ContractTable
+        contracts={deployment.v4}
+        explorerUrl={deployment.explorerUrl}
+        caption={`Third-party Uniswap v4 contracts on ${deployment.networkName}`}
+      />
+    </>
   );
 }
 
 function ContractTable({
   contracts,
+  explorerUrl,
   caption,
-}: Readonly<{ contracts: readonly DeployedContract[]; caption: string }>) {
+}: Readonly<{ contracts: readonly DeployedContract[]; explorerUrl: string; caption: string }>) {
   return (
     <div className="contract-table-wrap">
       <table className="contract-table">
@@ -57,7 +77,7 @@ function ContractTable({
         </thead>
         <tbody>
           {contracts.map((contract) => (
-            <ContractRow key={contract.key} contract={contract} />
+            <ContractRow key={contract.key} contract={contract} explorerUrl={explorerUrl} />
           ))}
         </tbody>
       </table>
@@ -65,7 +85,10 @@ function ContractTable({
   );
 }
 
-function ContractRow({ contract }: Readonly<{ contract: DeployedContract }>) {
+function ContractRow({
+  contract,
+  explorerUrl,
+}: Readonly<{ contract: DeployedContract; explorerUrl: string }>) {
   return (
     <tr>
       <th scope="row">
@@ -80,7 +103,7 @@ function ContractRow({ contract }: Readonly<{ contract: DeployedContract }>) {
           <CopyAddressButton address={contract.address} label={contract.name} />
           <a
             className="explorer-link"
-            href={explorerAddressUrl(contract.address)}
+            href={explorerAddressUrl(contract.address, explorerUrl)}
             target="_blank"
             rel="noreferrer"
             aria-label={`View ${contract.name} on the explorer`}

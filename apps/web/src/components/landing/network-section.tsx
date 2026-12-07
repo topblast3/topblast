@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { coreContracts, testnetDeployment } from "../../deployments";
+import { deploymentNetworkNames, siteDeployments } from "../../deployments";
 import { CountUp } from "../motion/count-up";
 import { ProtocolStack } from "../three/protocol-stack";
 import { revealDelay } from "./hero-section";
@@ -12,10 +12,10 @@ export function NetworkSection() {
       <div className="network-panel">
         <div className="network-copy" data-reveal>
           <p className="network-live">Live network</p>
-          <h2 id="network-title">Deployed on {testnetDeployment.networkName}.</h2>
+          <h2 id="network-title">Deployed on {deploymentNetworkNames()}.</h2>
           <p>
             The full Topblast protocol is live onchain. Every contract address is public and can be
-            inspected on the Robinhood Chain explorer.
+            inspected on each network&apos;s block explorer.
           </p>
           <Link className="network-link" href="/docs#contracts">
             View all contract addresses
@@ -29,17 +29,21 @@ export function NetworkSection() {
 }
 
 function NetworkStats() {
+  const deployments = siteDeployments();
+  const total = (pick: (deployment: (typeof deployments)[number]) => number) =>
+    deployments.reduce((sum, deployment) => sum + pick(deployment), 0);
+
   return (
     <dl className="network-stats">
-      <Stat label="Chain ID" index={0}>
-        {testnetDeployment.chainId}
+      <Stat label={deployments.length > 1 ? "Chain IDs" : "Chain ID"} index={0}>
+        {deployments.map((deployment) => deployment.chainId).join(" · ")}
       </Stat>
       <Stat label="Core contracts live" index={1}>
-        <CountUp value={coreContracts.length} />
+        <CountUp value={total((deployment) => deployment.core.length)} />
       </Stat>
       <Stat label="Deployment transactions confirmed" index={2}>
-        <CountUp value={testnetDeployment.successfulTransactionCount} />/
-        {testnetDeployment.transactionCount}
+        <CountUp value={total((deployment) => deployment.successfulTransactionCount)} />/
+        {total((deployment) => deployment.transactionCount)}
       </Stat>
       <Stat label="Admin keys on launched tokens" index={3}>
         <CountUp value={0} />

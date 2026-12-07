@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
-import { officialXProfile, parseNetworkKey, webNetworkList } from "../network-state";
+import { availableNetworkKey, availableNetworks, officialXProfile } from "../network-state";
 import { useWallet } from "./wallet-provider";
 
 export function SiteHeader() {
@@ -64,11 +64,11 @@ function ApplicationHeader() {
         <select
           value={network.key}
           onChange={(event) => {
-            const key = parseNetworkKey(event.target.value);
+            const key = availableNetworkKey(event.target.value);
             if (key !== null) selectNetwork(key);
           }}
         >
-          {webNetworkList.map((option) => (
+          {availableNetworks().map((option) => (
             <option key={option.key} value={option.key}>
               {option.shortName} · {option.chainId}
             </option>

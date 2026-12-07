@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 
-import { webNetworkList } from "../network-state";
+import { availableNetworks } from "../network-state";
 import {
   parseHexChainId,
   parseWalletAccount,
@@ -385,12 +385,13 @@ function loadWalletConnect(): Promise<WalletConnectProvider> {
   ])
     .then(async ([{ EthereumProvider }, id]) => {
       const origin = window.location.origin;
-      const [first, ...rest] = webNetworkList.map((network) => network.chainId);
+      const networks = availableNetworks();
+      const [first, ...rest] = networks.map((network) => network.chainId);
       const provider = await EthereumProvider.init({
         projectId: id,
         optionalChains: [first as number, ...rest],
         rpcMap: Object.fromEntries(
-          webNetworkList.map((network) => [String(network.chainId), network.rpcUrl]),
+          networks.map((network) => [String(network.chainId), network.rpcUrl]),
         ),
         showQrModal: true,
         metadata: {

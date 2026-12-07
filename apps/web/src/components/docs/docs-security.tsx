@@ -1,4 +1,8 @@
-import { testnetDeployment } from "../../deployments";
+import { siteDeployments } from "../../deployments";
+
+function deployedTransactions(field: "transactionCount" | "successfulTransactionCount"): number {
+  return siteDeployments().reduce((sum, deployment) => sum + deployment[field], 0);
+}
 import { DocsCards, DocsFacts, DocsSection } from "./docs-blocks";
 
 const tokenGuarantees = [
@@ -39,7 +43,7 @@ const operations = [
   },
   {
     title: "Verified deployment",
-    text: `All ${testnetDeployment.successfulTransactionCount} of ${testnetDeployment.transactionCount} deployment transactions succeeded, and bytecode for every core contract was confirmed against the live RPC.`,
+    text: `All ${deployedTransactions("successfulTransactionCount")} of ${deployedTransactions("transactionCount")} deployment transactions succeeded, and bytecode for every core contract was confirmed against the live RPC.`,
   },
   {
     title: "Responsible disclosure",

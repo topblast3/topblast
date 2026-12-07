@@ -496,7 +496,9 @@ export function TradePanel({
           </>
         ) : (
           <>
-            <strong>Testnet execution is live</strong>
+            <strong>
+              {network.stage === "testnet" ? "Testnet execution is live" : "Bonding-curve trading"}
+            </strong>
             <p>
               Active bonding-curve trades are signed by your wallet and routed through the
               deployed Topblast router.

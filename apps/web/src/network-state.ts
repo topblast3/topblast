@@ -50,7 +50,7 @@ export const webNetworks = {
     name: "Robinhood Chain",
     shortName: "Robinhood",
     nativeCurrency: ether,
-    explorerUrl: "https://robinhoodchain.blockscout.com",
+    explorerUrl: "https://robin.etherscan.io",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     graduationThreshold: "0.62 ETH",
     factoryAddress: "0xE43f97E0BDf8ff40B36e1196838E09eF80d32dE8",
@@ -104,14 +104,35 @@ export function parseNetworkKey(value: unknown): WebNetworkKey | null {
   return typeof value === "string" && value in webNetworks ? (value as WebNetworkKey) : null;
 }
 
-/** NEXT_PUBLIC_TOPBLAST_STAGE may hold a network key or a Robinhood stage. */
+/**
+ * NEXT_PUBLIC_TOPBLAST_STAGE may hold a network key or a Robinhood stage. Without it the site
+ * serves mainnet; a testnet site must set NEXT_PUBLIC_TOPBLAST_STAGE=testnet.
+ */
 export function initialNetworkKey(value: string | undefined): WebNetworkKey {
-  return parseNetworkKey(value) ?? "robinhood-testnet";
+  return parseNetworkKey(value) ?? "robinhood-mainnet";
 }
 
 /** Stage this deployment serves (NEXT_PUBLIC_TOPBLAST_STAGE); site copy follows it. */
 export function deploymentStage(): WebNetworkStage {
   return webNetworks[initialNetworkKey(process.env.NEXT_PUBLIC_TOPBLAST_STAGE)].stage;
+}
+
+/**
+ * Networks a visitor may pick on this deployment: only those of its stage, so a mainnet
+ * site never offers a testnet. Testnet support stays in code behind
+ * NEXT_PUBLIC_TOPBLAST_STAGE=testnet.
+ */
+export function availableNetworks(stage: WebNetworkStage = deploymentStage()): readonly WebNetwork[] {
+  return webNetworkList.filter((network) => network.stage === stage);
+}
+
+/** A stored or requested network key, kept only when this deployment serves its stage. */
+export function availableNetworkKey(
+  value: unknown,
+  stage: WebNetworkStage = deploymentStage(),
+): WebNetworkKey | null {
+  const key = parseNetworkKey(value);
+  return key !== null && webNetworks[key].stage === stage ? key : null;
 }
 
 /** The Robinhood and Elysium networks of one stage, for copy that names both chains. */

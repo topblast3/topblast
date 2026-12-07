@@ -18,9 +18,9 @@ test("network state accepts only supported Robinhood and Elysium networks", () =
   assert.equal(parseNetworkKey(null), null);
 });
 
-test("network state defaults safely to Robinhood testnet", () => {
-  assert.equal(initialNetworkKey(undefined), "robinhood-testnet");
-  assert.equal(initialNetworkKey("unexpected"), "robinhood-testnet");
+test("network state defaults to Robinhood mainnet", () => {
+  assert.equal(initialNetworkKey(undefined), "robinhood-mainnet");
+  assert.equal(initialNetworkKey("unexpected"), "robinhood-mainnet");
   assert.equal(initialNetworkKey("mainnet"), "robinhood-mainnet");
   assert.equal(initialNetworkKey("elysium-testnet"), "elysium-testnet");
 });

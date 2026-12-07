@@ -52,6 +52,10 @@ test("explorer links and short addresses are formatted", () => {
   const address = "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908";
   assert.equal(
     explorerAddressUrl(address),
+    `https://robin.etherscan.io/address/${address}`,
+  );
+  assert.equal(
+    explorerAddressUrl(address, testnetDeployment.explorerUrl),
     `https://explorer.testnet.chain.robinhood.com/address/${address}`,
   );
   assert.equal(shortAddress(address), "0xDcED…F908");

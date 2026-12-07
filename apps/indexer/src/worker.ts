@@ -32,7 +32,10 @@ const baseEnvironment = process.argv[2]
 const chainId = supportedChainId(baseEnvironment.TOPBLAST_CHAIN_ID?.trim() || "46630");
 const environment = chainScopedEnvironment(baseEnvironment, chainId);
 const deploymentBlock = startBlock(chainId);
-const rpcUrl = required("TOPBLAST_RPC_URL");
+// TOPBLAST_RPC_INDEXER (or TOPBLAST_RPC_INDEXER_<chainId>) gives the indexer its own RPC, e.g. a
+// paid plan that accepts wide eth_getLogs spans; without it the indexer uses TOPBLAST_RPC_URL.
+const rpcVariable = environment.TOPBLAST_RPC_INDEXER?.trim() ? "TOPBLAST_RPC_INDEXER" : "TOPBLAST_RPC_URL";
+const rpcUrl = required(rpcVariable);
 // Blocks per eth_getLogs span: TOPBLAST_INDEXER_LOG_BLOCK_RANGE (default 500). When the provider
 // rejects a span as too wide (Alchemy free tier allows 10 blocks), the span halves down to
 // minimumBatchSize and stays there, so the indexer works with any RPC plan.
@@ -71,7 +74,7 @@ const v4WorkerContext = {
 
 const rpcChainId = await rpc.getChainId();
 if (rpcChainId !== chainId) {
-  throw new Error(`TOPBLAST_RPC_URL serves chain ${rpcChainId}, expected ${chainId}`);
+  throw new Error(`${rpcVariable} serves chain ${rpcChainId}, expected ${chainId}`);
 }
 console.log(`Topblast indexer starting on ${chainNames[chainId]} (${chainId})`);
 await synchronize();
@@ -275,6 +278,7 @@ function chainScopedEnvironment(
 ): Record<string, string> {
   const chainScopedKeys = [
     "TOPBLAST_RPC_URL",
+    "TOPBLAST_RPC_INDEXER",
     "TOPBLAST_FACTORY_ADDRESS",
     "TOPBLAST_IDENTITY_REGISTRY_ADDRESS",
     "TOPBLAST_DEPLOYMENT_BLOCK",

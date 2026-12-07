@@ -87,12 +87,13 @@ const networks = {
 const elysiumWorkersEnabled = false;
 
 /**
- * Railway environment -> network. The services that served Robinhood testnet now serve mainnet:
- * Robinhood mainnet (4663) as the primary chain plus Elysium mainnet (99901). Only one environment
- * may point at mainnet, otherwise two keepers would race with the same wallet.
+ * Railway environment -> network. `production` (renamed from `testnet-production`, whose services
+ * were moved from Robinhood testnet to mainnet) serves Robinhood mainnet (4663) as the primary
+ * chain plus Elysium mainnet (99901). Only one environment may point at mainnet, otherwise two
+ * keepers would race with the same wallet. A testnet environment would map to "testnet" here.
  */
 const environmentNetworks: Record<string, keyof typeof networks> = {
-  "testnet-production": "mainnet",
+  production: "mainnet",
 };
 
 export default defineRailway((ctx) => {

@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 
-import { coreContracts, explorerAddressUrl, shortAddress } from "../../deployments";
+import { explorerAddressUrl, primaryDeployment, shortAddress } from "../../deployments";
 import { Cuboid } from "./cuboid";
 import { Scene3D } from "./scene-3d";
 
 const layerKeys = ["factory", "curveBeacon", "feeVault", "hook", "graduationAdapter"];
-const layers = layerKeys.flatMap((key) => coreContracts.filter((item) => item.key === key));
+const deployment = primaryDeployment();
+const layers = layerKeys.flatMap((key) => deployment.core.filter((item) => item.key === key));
 const spacing = 30;
 
 // An exploded view of the protocol: pick a layer to lift it out of the stack.
@@ -52,9 +53,16 @@ function StackLayers({
             <strong>{layer.name}</strong>
             <span>{layer.role}</span>
           </button>
-          <a href={explorerAddressUrl(layer.address)} target="_blank" rel="noreferrer">
+          <a
+            href={explorerAddressUrl(layer.address, deployment.explorerUrl)}
+            target="_blank"
+            rel="noreferrer"
+          >
             <code>{shortAddress(layer.address)}</code>
-            <span className="sr-only"> {layer.name} on the Robinhood Chain explorer</span>
+            <span className="sr-only">
+              {" "}
+              {layer.name} on the {deployment.networkName} explorer
+            </span>
           </a>
         </li>
       ))}

@@ -3,8 +3,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 
 import {
+  availableNetworkKey,
   networkStorageKey,
-  parseNetworkKey,
   type WebNetwork,
   type WebNetworkKey,
   webNetworks,
@@ -25,7 +25,8 @@ export function NetworkProvider({
 
   useEffect(() => {
     try {
-      const storedKey = parseNetworkKey(window.localStorage.getItem(networkStorageKey));
+      // A key saved on another stage (a testnet pick on the mainnet site) is ignored.
+      const storedKey = availableNetworkKey(window.localStorage.getItem(networkStorageKey));
       if (storedKey !== null) setKey(storedKey);
     } catch {
       // Storage can be blocked; the default network still works.
