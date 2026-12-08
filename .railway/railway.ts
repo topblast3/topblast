@@ -89,17 +89,10 @@ const networks = {
 } as const;
 
 /**
- * The Elysium indexer and keeper need two more Railway services, which the free plan cannot
- * provision. Until the workspace is upgraded, only Robinhood mainnet is indexed and graduated;
- * the backend still serves Elysium (99901) launches and quotes. Set true after upgrading.
- */
-const elysiumWorkersEnabled = false;
-
-/**
  * Railway environment -> network. `production` (renamed from `testnet-production`, whose services
  * were moved from Robinhood testnet to mainnet) serves Robinhood mainnet (4663) as the primary
- * chain plus Elysium mainnet (99901). Only one environment may point at mainnet, otherwise two
- * keepers would race with the same wallet. A testnet environment would map to "testnet" here.
+ * chain plus Elysium mainnet (99901). Indexer and keeper run multi-chain workers in one container
+ * each so the entire stack fits within 5 Railway services.
  */
 const environmentNetworks: Record<string, keyof typeof networks> = {
   production: "mainnet",
@@ -269,7 +262,9 @@ export default defineRailway((ctx) => {
     ],
   };
   const indexerDeploy = {
-    startCommand: "npm run start --workspace @topblast/indexer",
+    startCommand: mainnet
+      ? "npm run start:all --workspace @topblast/indexer"
+      : "npm run start --workspace @topblast/indexer",
     restartPolicyType: "ON_FAILURE" as const,
     restartPolicyMaxRetries: 10,
     drainingSeconds: 10,
@@ -282,7 +277,7 @@ export default defineRailway((ctx) => {
       NODE_ENV: "production",
       DATABASE_URL: preserve(),
       DATABASE_SCHEMA: net.databaseSchema,
-      INDEXER_DATABASE_POOL_MAX: "5",
+      INDEXER_DATABASE_POOL_MAX: mainnet ? "3" : "5",
       TOPBLAST_NETWORK: net.network,
       TOPBLAST_CHAIN_ID: net.chainId,
       TOPBLAST_RPC_URL: preserve(),
@@ -297,11 +292,26 @@ export default defineRailway((ctx) => {
       TOPBLAST_V4_LP_FEE: net.lpFee,
       TOPBLAST_V4_TICK_SPACING: net.tickSpacing,
       ...(mainnet
-        ? {
-            TOPBLAST_NTT_FACTORY_ADDRESS: robinhoodMainnetNtt.ntt.factory,
-            TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
-            TOPBLAST_NTT_HOOK_ADDRESS: robinhoodMainnetNtt.ntt.hook,
-          }
+        ? (() => {
+            const id = String(elysiumMainnet.chainId);
+            return {
+              TOPBLAST_ADDITIONAL_CHAIN_IDS: id,
+              [`TOPBLAST_RPC_URL_${id}`]: preserve(),
+              [`TOPBLAST_FACTORY_ADDRESS_${id}`]: elysiumMainnet.core.factory,
+              [`TOPBLAST_IDENTITY_REGISTRY_ADDRESS_${id}`]: elysiumMainnet.core.identityRegistry,
+              [`TOPBLAST_DEPLOYMENT_BLOCK_${id}`]: String(elysiumMainnet.deploymentBlock),
+              [`TOPBLAST_HOOK_ADDRESS_${id}`]: elysiumMainnet.core.hook,
+              [`TOPBLAST_V4_POOL_MANAGER_${id}`]: elysiumMainnet.v4.poolManager,
+              [`TOPBLAST_V4_LP_FEE_${id}`]: String(elysiumMainnet.configuration.lpFee),
+              [`TOPBLAST_V4_TICK_SPACING_${id}`]: String(elysiumMainnet.configuration.tickSpacing),
+              TOPBLAST_NTT_FACTORY_ADDRESS: robinhoodMainnetNtt.ntt.factory,
+              TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
+              TOPBLAST_NTT_HOOK_ADDRESS: robinhoodMainnetNtt.ntt.hook,
+              [`TOPBLAST_NTT_FACTORY_ADDRESS_${id}`]: elysiumMainnetNtt.ntt.factory,
+              [`TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS_${id}`]: elysiumMainnetNtt.ntt.tokenDeployer,
+              [`TOPBLAST_NTT_HOOK_ADDRESS_${id}`]: elysiumMainnetNtt.ntt.hook,
+            };
+          })()
         : {}),
     },
   });
@@ -318,7 +328,9 @@ export default defineRailway((ctx) => {
     ],
   };
   const keeperDeploy = {
-    startCommand: "npm run start --workspace @topblast/keeper",
+    startCommand: mainnet
+      ? "npm run start:all --workspace @topblast/keeper"
+      : "npm run start --workspace @topblast/keeper",
     restartPolicyType: "ON_FAILURE" as const,
     restartPolicyMaxRetries: 3,
   };
@@ -337,102 +349,39 @@ export default defineRailway((ctx) => {
       DATABASE_URL: preserve(),
       DATABASE_SCHEMA: net.databaseSchema,
       TOPBLAST_KEEPER_PRIVATE_KEY: preserve(),
-      KEEPER_DATABASE_POOL_MAX: "3",
+      KEEPER_DATABASE_POOL_MAX: mainnet ? "2" : "3",
       KEEPER_GAS_BUFFER_BPS: "2000",
       KEEPER_BATCH_SIZE: "10",
       KEEPER_MAX_ATTEMPTS: "8",
       KEEPER_RETRY_INITIAL_MS: "5000",
       KEEPER_RETRY_MAXIMUM_MS: "300000",
-    },
-  });
-
-  const indexerElysium = service("@topblast/indexer-elysium", {
-    source,
-    build: indexerBuild,
-    deploy: indexerDeploy,
-    env: {
-      NODE_ENV: "production",
-      DATABASE_URL: preserve(),
-      DATABASE_SCHEMA: net.databaseSchema,
-      INDEXER_DATABASE_POOL_MAX: "5",
-      TOPBLAST_NETWORK: elysiumMainnet.stage,
-      TOPBLAST_CHAIN_ID: String(elysiumMainnet.chainId),
-      TOPBLAST_RPC_URL: preserve(),
-      TOPBLAST_FACTORY_ADDRESS: elysiumMainnet.core.factory,
-      TOPBLAST_IDENTITY_REGISTRY_ADDRESS: elysiumMainnet.core.identityRegistry,
-      TOPBLAST_DEPLOYMENT_BLOCK: String(elysiumMainnet.deploymentBlock),
-      TOPBLAST_HOOK_ADDRESS: elysiumMainnet.core.hook,
-      TOPBLAST_V4_POOL_MANAGER: elysiumMainnet.v4.poolManager,
-      TOPBLAST_V4_LP_FEE: String(elysiumMainnet.configuration.lpFee),
-      TOPBLAST_V4_TICK_SPACING: String(elysiumMainnet.configuration.tickSpacing),
-      TOPBLAST_NTT_FACTORY_ADDRESS: elysiumMainnetNtt.ntt.factory,
-      TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: elysiumMainnetNtt.ntt.tokenDeployer,
-      TOPBLAST_NTT_HOOK_ADDRESS: elysiumMainnetNtt.ntt.hook,
-    },
-  });
-
-  const keeperElysium = service("@topblast/keeper-elysium", {
-    source,
-    build: keeperBuild,
-    deploy: keeperDeploy,
-    env: {
-      NODE_ENV: "production",
-      TOPBLAST_NETWORK: elysiumMainnet.stage,
-      TOPBLAST_CHAIN_ID: String(elysiumMainnet.chainId),
-      TOPBLAST_GRADUATION_KEEPER_ENABLED: preserve(),
-      TOPBLAST_GRADUATION_KEEPER_INTERVAL_SECONDS: "15",
-      TOPBLAST_RPC_URL: preserve(),
-      DATABASE_URL: preserve(),
-      DATABASE_SCHEMA: net.databaseSchema,
-      TOPBLAST_KEEPER_PRIVATE_KEY: preserve(),
-      KEEPER_DATABASE_POOL_MAX: "3",
-      KEEPER_GAS_BUFFER_BPS: "2000",
-      KEEPER_BATCH_SIZE: "10",
-      KEEPER_MAX_ATTEMPTS: "8",
-      KEEPER_RETRY_INITIAL_MS: "5000",
-      KEEPER_RETRY_MAXIMUM_MS: "300000",
-    },
-  });
-
-  const nttKeeper = service("@topblast/ntt-keeper", {
-    source,
-    build: keeperBuild,
-    deploy: {
-      startCommand: "npm run start:ntt --workspace @topblast/keeper",
-      restartPolicyType: "ON_FAILURE" as const,
-      restartPolicyMaxRetries: 3,
-    },
-    env: {
-      NODE_ENV: "production",
-      TOPBLAST_NTT_KEEPER_ENABLED: preserve(),
-      TOPBLAST_NTT_RATE_LIMIT_BPS: preserve(),
-      TOPBLAST_NTT_PILOT_ALLOW_EOA_OWNER: preserve(),
-      TOPBLAST_NTT_KEEPER_PRIVATE_KEY: preserve(),
-      TOPBLAST_NTT_OWNER_ADDRESS: preserve(),
-      [`TOPBLAST_NTT_OWNER_ADDRESS_${elysiumMainnet.chainId}`]: preserve(),
-      TOPBLAST_NTT_PAUSER_ADDRESS: preserve(),
-      [`TOPBLAST_NTT_PAUSER_ADDRESS_${elysiumMainnet.chainId}`]: preserve(),
-      TOPBLAST_NTT_PAUSER_PRIVATE_KEY: preserve(),
-      [`TOPBLAST_NTT_PAUSER_PRIVATE_KEY_${elysiumMainnet.chainId}`]: preserve(),
-      TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
-      TOPBLAST_RPC_URL: preserve(),
-      [`TOPBLAST_RPC_URL_${elysiumMainnet.chainId}`]: preserve(),
-      DATABASE_URL: preserve(),
-      DATABASE_SCHEMA: net.databaseSchema,
+      ...(mainnet
+        ? (() => {
+            const id = String(elysiumMainnet.chainId);
+            return {
+              TOPBLAST_ADDITIONAL_CHAIN_IDS: id,
+              [`TOPBLAST_RPC_URL_${id}`]: preserve(),
+              [`TOPBLAST_KEEPER_PRIVATE_KEY_${id}`]: preserve(),
+              [`TOPBLAST_GRADUATION_KEEPER_ENABLED_${id}`]: preserve(),
+              TOPBLAST_NTT_KEEPER_ENABLED: preserve(),
+              TOPBLAST_NTT_RATE_LIMIT_BPS: preserve(),
+              TOPBLAST_NTT_PILOT_ALLOW_EOA_OWNER: preserve(),
+              TOPBLAST_NTT_KEEPER_PRIVATE_KEY: preserve(),
+              TOPBLAST_NTT_OWNER_ADDRESS: preserve(),
+              [`TOPBLAST_NTT_OWNER_ADDRESS_${id}`]: preserve(),
+              TOPBLAST_NTT_PAUSER_ADDRESS: preserve(),
+              [`TOPBLAST_NTT_PAUSER_ADDRESS_${id}`]: preserve(),
+              TOPBLAST_NTT_PAUSER_PRIVATE_KEY: preserve(),
+              [`TOPBLAST_NTT_PAUSER_PRIVATE_KEY_${id}`]: preserve(),
+              TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
+            };
+          })()
+        : {}),
     },
   });
 
   return project("zonal-courtesy", {
     environments: Object.keys(environmentNetworks),
-    resources: [
-      group("Topblast application", [
-        web,
-        gateway,
-        backend,
-        indexer,
-        keeper,
-        ...(mainnet && elysiumWorkersEnabled ? [indexerElysium, keeperElysium, nttKeeper] : []),
-      ]),
-    ],
+    resources: [group("Topblast application", [web, gateway, backend, indexer, keeper])],
   });
 });

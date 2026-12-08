@@ -6,6 +6,7 @@
   "description": "Topblast graduation and buyback keeper for Robinhood Chain.",
   "scripts": {
     "start": "node --import tsx src/worker.ts",
+    "start:all": "node --import tsx src/multi-worker.ts",
     "test": "node --import tsx --test test/**/*.test.ts",
     "typecheck": "tsc --noEmit",
     "start:ntt": "node --import tsx src/ntt-worker.ts"
