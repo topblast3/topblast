@@ -37,6 +37,7 @@ export default function HomePage() {
         <GuaranteeMarquee />
       </div>
       <LifecycleSection />
+      <MultichainSection />
       <TokenAnatomySection />
       <BuybackSection />
       <FeesSection />
@@ -52,8 +53,9 @@ function CurveSection() {
   return (
     <section className="editorial-section curve-section" id="how-it-works">
       <SectionIntro index="01" label="How it works" title="One curve. One destination.">
-        Every buy moves the price along a transparent bonding curve. At approximately $5K market
-        cap, reserves migrate automatically into a Uniswap v4 pool and the position is burned.
+        Every buy moves the price along a transparent bonding curve. Once reserves reach the
+        graduation threshold (0.62 ETH on Robinhood Chain or 18 HYPE on Elysium, ~$5K market cap),
+        liquidity migrates automatically into a Uniswap v4 pool and the position is burned.
       </SectionIntro>
       <div data-reveal>
         <BondingCurveVisual />
@@ -103,6 +105,53 @@ function LifecycleSection() {
         ))}
       </ol>
       <JourneyTabs />
+    </section>
+  );
+}
+
+const multichainPoints: readonly { title: string; text: string }[] = [
+  {
+    title: "Same contract address",
+    text: "Deterministic CREATE3 deployment places the token at the exact same address on Robinhood Chain and Elysium.",
+  },
+  {
+    title: "Home curve first",
+    text: "While on the bonding curve, trading stays on the home chain only and bridging remains paused to prevent curve arbitrage.",
+  },
+  {
+    title: "Burn-and-mint 1B cap",
+    text: "After graduation, the keeper deploys the zero-supply spoke and opens the Wormhole NTT bridge. Transfers burn on one chain and mint on the other.",
+  },
+];
+
+function MultichainSection() {
+  return (
+    <section className="editorial-section buyback-section" id="multichain">
+      <div className="buyback-panel" data-reveal>
+        <SectionIntro
+          index="02b"
+          label="Multichain · Topblast NTT"
+          title="One token. Two chains. Same address."
+        >
+          Creators can enable Multichain (Topblast NTT) at launch so a token lives natively on both
+          Robinhood Chain and Elysium without wrapped IOUs or supply inflation.
+        </SectionIntro>
+        <ul className="buyback-points">
+          {multichainPoints.map((point) => (
+            <BuybackPoint key={point.title} title={point.title}>
+              {point.text}
+            </BuybackPoint>
+          ))}
+        </ul>
+        <div className="information-actions" data-reveal>
+          <Link className="button" href="/bridge">
+            Open NTT bridge
+          </Link>
+          <Link className="button button-secondary" href="/launch">
+            Launch multichain token
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }

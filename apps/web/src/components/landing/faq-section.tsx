@@ -27,7 +27,12 @@ const faqs = [
   {
     question: "Can a token contract be changed after launch?",
     answer:
-      "No. Tokens are deployed directly without a proxy and have no owner, mint, pause, tax or blacklist functions. The code that launches is the code that stays.",
+      "No. Tokens are deployed directly without a proxy and have no creator owner, tax or blacklist functions. Standard tokens cannot mint or pause at all; Multichain (NTT) tokens grant minter solely to the Topblast NTT Manager for 1:1 burn-and-mint bridging, with multisig-controlled pause and rate limits.",
+  },
+  {
+    question: "How does Multichain (Topblast NTT) work?",
+    answer:
+      `When Multichain is enabled at launch, the token deploys on your home chain's bonding curve while bridging stays locked. After graduation, the keeper deploys the zero-supply spoke at the exact same contract address on the paired chain (${robinhood.name} ↔ ${elysium.name}) and opens the Wormhole NTT bridge, burning on one chain and minting on the other so total supply stays 1,000,000,000.`,
   },
   {
     question: "What fees do I pay when trading?",

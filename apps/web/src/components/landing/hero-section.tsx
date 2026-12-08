@@ -55,7 +55,8 @@ function HeroPanel() {
     <div className="hero-panel">
       <p>
         Every Topblast token starts with a fixed supply of 1,000,000,000. None goes to the creator.
-        The full supply starts on a bonding curve and graduates to Uniswap v4.
+        Launch on one chain or go Multichain (Topblast NTT) with the same contract address on
+        Robinhood Chain and Elysium.
       </p>
       <div className="split-actions">
         <Link href="/explore">Open app</Link>
@@ -66,6 +67,7 @@ function HeroPanel() {
 }
 
 export function ProtocolStrip() {
+  const { robinhood, elysium } = stageNetworks();
   return (
     <section className="protocol-strip" aria-label="Protocol guarantees">
       <Fact label="Supply" detail="Minted once to the curve" delay={0}>
@@ -74,7 +76,11 @@ export function ProtocolStrip() {
       <Fact label="Creator allocation" detail="No team or presale tokens" delay={1}>
         <CountUp value={0} suffix="%" />
       </Fact>
-      <Fact label="Graduation" detail="Automatic migration to Uniswap v4" delay={2}>
+      <Fact
+        label="Graduation"
+        detail={`${robinhood.graduationThreshold} (Robinhood) · ${elysium.graduationThreshold} (Elysium)`}
+        delay={2}
+      >
         <CountUp value={5} prefix="~$" suffix="K MC" durationMs={900} />
       </Fact>
       <Fact label="Liquidity" detail="Position NFT sent to dead address" delay={3}>

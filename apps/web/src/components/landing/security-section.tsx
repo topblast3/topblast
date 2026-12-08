@@ -3,7 +3,14 @@ import Link from "next/link";
 import { revealDelay } from "./hero-section";
 import { SectionIntro } from "./section-intro";
 
-const guarantees = ["No owner", "No extra mint", "No tax", "No blacklist", "No pause", "No proxy"];
+const guarantees = [
+  "No owner",
+  "No creator mint",
+  "No tax",
+  "No blacklist",
+  "1B fixed cap",
+  "No proxy",
+];
 
 const highlights = [
   {
@@ -21,6 +28,10 @@ const highlights = [
   {
     title: "Unrecoverable liquidity",
     text: "Graduated LP positions are burned, so no operator can ever withdraw pool liquidity.",
+  },
+  {
+    title: "Rate-limited NTT bridge",
+    text: "Multichain tokens grant minter solely to Topblast NTT Manager for 1:1 burn-and-mint bridging, keeping combined supply capped at 1,000,000,000.",
   },
 ];
 

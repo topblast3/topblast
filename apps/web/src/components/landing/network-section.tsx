@@ -30,22 +30,33 @@ export function NetworkSection() {
 
 function NetworkStats() {
   const deployments = siteDeployments();
-  const total = (pick: (deployment: (typeof deployments)[number]) => number) =>
-    deployments.reduce((sum, deployment) => sum + pick(deployment), 0);
+  const nttChains = deployments.filter(
+    (deployment) => deployment.chainId === 4_663 || deployment.chainId === 99_901,
+  ).length;
+  const nttContractsPerChain = 7;
+  const nttTransactionsPerChain = 18;
+  const totalContracts =
+    deployments.reduce((sum, deployment) => sum + deployment.core.length, 0) +
+    nttChains * nttContractsPerChain;
+  const totalConfirmedTx =
+    deployments.reduce((sum, deployment) => sum + deployment.successfulTransactionCount, 0) +
+    nttChains * nttTransactionsPerChain;
+  const totalTx =
+    deployments.reduce((sum, deployment) => sum + deployment.transactionCount, 0) +
+    nttChains * nttTransactionsPerChain;
 
   return (
     <dl className="network-stats">
       <Stat label={deployments.length > 1 ? "Chain IDs" : "Chain ID"} index={0}>
         {deployments.map((deployment) => deployment.chainId).join(" · ")}
       </Stat>
-      <Stat label="Core contracts live" index={1}>
-        <CountUp value={total((deployment) => deployment.core.length)} />
+      <Stat label="Core & NTT contracts live" index={1}>
+        <CountUp value={totalContracts} />
       </Stat>
       <Stat label="Deployment transactions confirmed" index={2}>
-        <CountUp value={total((deployment) => deployment.successfulTransactionCount)} />/
-        {total((deployment) => deployment.transactionCount)}
+        <CountUp value={totalConfirmedTx} />/{totalTx}
       </Stat>
-      <Stat label="Admin keys on launched tokens" index={3}>
+      <Stat label="Creator keys on launched tokens" index={3}>
         <CountUp value={0} />
       </Stat>
     </dl>
