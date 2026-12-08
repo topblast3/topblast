@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { availableNetworks } from "../network-state";
+import { ChainIcon } from "./chain-badge";
 
 type HealthLevel = "healthy" | "degraded" | "unavailable";
 
@@ -29,9 +32,32 @@ type StatusState =
 
 export function ServiceStatus() {
   const [state, setState] = useState<StatusState>({ kind: "loading" });
+  const networks = useMemo(() => availableNetworks(), []);
+  const [chainHeads, setChainHeads] = useState<ReadonlyMap<number, number | null>>(new Map());
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setState({ kind: "loading" });
+    void Promise.all(
+      networks.map(async (net) => {
+        try {
+          const res = await fetch(net.rpcUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
+            signal: signal ?? null,
+          });
+          const json = (await res.json()) as { result?: string };
+          return [
+            net.chainId,
+            typeof json.result === "string" ? Number(BigInt(json.result)) : null,
+          ] as const;
+        } catch {
+          return [net.chainId, null] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (!signal?.aborted) setChainHeads(new Map(entries));
+    });
     try {
       const response = await fetch(healthEndpoint(), {
         headers: { accept: "application/json" },
@@ -55,7 +81,7 @@ export function ServiceStatus() {
         requestId: null,
       });
     }
-  }, []);
+  }, [networks]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,8 +127,8 @@ export function ServiceStatus() {
         </div>
       ) : (
         <ul className="dependency-list">
-          {state.health.dependencies.map((dependency) => (
-            <li key={dependency.name}>
+          {state.health.dependencies.map((dependency, index) => (
+            <li key={`${dependency.name}-${index}`}>
               <div>
                 <strong>{dependencyLabel(dependency.name)}</strong>
                 <p>{dependency.message}</p>
@@ -114,6 +140,23 @@ export function ServiceStatus() {
           ))}
         </ul>
       )}
+      <div className="status-chains-grid" aria-label="Network block heights">
+        {networks.map((net) => {
+          const head = chainHeads.get(net.chainId);
+          return (
+            <div className="status-chain-card" key={net.key}>
+              <div className="status-chain-id">
+                <ChainIcon chain={net.chain} size={22} />
+                <span>
+                  <strong>{net.name}</strong>
+                  <small>Chain ID {net.chainId}</small>
+                </span>
+              </div>
+              <strong>{head !== undefined && head !== null ? `#${head.toLocaleString("en-US")}` : "—"}</strong>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

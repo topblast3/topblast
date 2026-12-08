@@ -1,9 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPublicClient, encodeFunctionData, http, parseAbi } from "viem";
 
 import { failed, loading, type AsyncState } from "../async-state";
+import { shortAddress, siteDeployments } from "../deployments";
 import {
   formatNativeWei,
   graduationProgress,
@@ -665,11 +667,109 @@ function HoldersTable({
   );
 }
 
+const creatorFeeVaultAbi = parseAbi([
+  "function creatorBalance(address creator) view returns (uint256)",
+  "function claimCreatorFee(address recipient)",
+]);
+
+const nttFeeVaultByChain: Readonly<Record<number, `0x${string}`>> = {
+  4_663: "0xeE958D9239dbDB1325CCC71d0e675875b918F590",
+  99_901: "0x0E2e2506d60bB2603264B9706cdAece2d2eC11Ce",
+};
+
 function CreatorFeesTable({
   token,
   market,
   explorerUrl,
 }: Readonly<{ token: TokenDetailData; market: TokenMarket; explorerUrl: string }>) {
+  const wallet = useWallet();
+  const { showTransactionResult } = useTransactionResult();
+  const [claimableWei, setClaimableWei] = useState<bigint>(0n);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
+  const [claimRefresh, setClaimRefresh] = useState(0);
+
+  const feeVaultAddress = useMemo(() => {
+    if (token.ntt) return nttFeeVaultByChain[token.chainId] ?? null;
+    const deployment = siteDeployments().find((item) => item.chainId === token.chainId);
+    return deployment?.core.find((item) => item.key === "feeVault")?.address ?? null;
+  }, [token.chainId, token.ntt]);
+
+  const tokenNetwork = networkByChainId(token.chainId);
+  const connectedAccount =
+    wallet.state.status === "connected" &&
+    wallet.state.snapshot.chainId === token.chainId &&
+    wallet.state.snapshot.account.toLowerCase() === token.creator.toLowerCase()
+      ? wallet.state.snapshot.account
+      : null;
+
+  useEffect(() => {
+    if (!connectedAccount || !feeVaultAddress || !tokenNetwork) {
+      setClaimableWei(0n);
+      return;
+    }
+    let cancelled = false;
+    const client = createPublicClient({ transport: http(tokenNetwork.rpcUrl) });
+    void client
+      .readContract({
+        address: feeVaultAddress,
+        abi: creatorFeeVaultAbi,
+        functionName: "creatorBalance",
+        args: [connectedAccount],
+      })
+      .then((amount) => {
+        if (!cancelled) setClaimableWei(amount);
+      })
+      .catch(() => {
+        if (!cancelled) setClaimableWei(0n);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [claimRefresh, connectedAccount, feeVaultAddress, tokenNetwork]);
+
+  async function handleClaim() {
+    if (!connectedAccount || !feeVaultAddress || claimableWei <= 0n || claiming) return;
+    setClaimError(null);
+    setClaiming(true);
+    let submittedHash: `0x${string}` | null = null;
+    try {
+      const data = encodeFunctionData({
+        abi: creatorFeeVaultAbi,
+        functionName: "claimCreatorFee",
+        args: [connectedAccount],
+      });
+      const hash = await wallet.sendTransaction({
+        from: connectedAccount,
+        to: feeVaultAddress,
+        data,
+        value: "0x0",
+      });
+      submittedHash = hash;
+      await wallet.waitForTransaction(hash);
+      showTransactionResult({
+        status: "success",
+        title: "Creator fees claimed",
+        message: `Withdrew ${formatEth(claimableWei, nativeSymbol(token.chainId))} to ${shortAddress(connectedAccount)}.`,
+        hash,
+      });
+      setClaimRefresh((v) => v + 1);
+    } catch (error) {
+      const message = transactionFailureMessage(error, "Claim transaction failed.");
+      setClaimError(message);
+      if (submittedHash) {
+        showTransactionResult({
+          status: "failed",
+          title: "Claim failed",
+          message,
+          hash: submittedHash,
+        });
+      }
+    } finally {
+      setClaiming(false);
+    }
+  }
+
   if (market.creatorFees === null) {
     return <ActivityNote text={market.historyError ?? "Reading creator fees onchain…"} />;
   }
@@ -677,10 +777,27 @@ function CreatorFeesTable({
   const currency = nativeSymbol(token.chainId);
   return (
     <>
-      <p className="activity-summary">
+      <div className="activity-summary">
         <span>Total earned by the creator</span>
-        <strong>{formatEth(total, currency)}</strong>
-      </p>
+        <div className="activity-summary-right">
+          <strong>{formatEth(total, currency)}</strong>
+          {connectedAccount && claimableWei > 0n ? (
+            <button
+              type="button"
+              className="button activity-claim-button"
+              disabled={claiming}
+              onClick={() => void handleClaim()}
+            >
+              {claiming ? "Claiming…" : `Claim ${formatEth(claimableWei, currency)}`}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {claimError ? (
+        <p className="field-error" role="alert">
+          {claimError}
+        </p>
+      ) : null}
       {deposits.length === 0 ? (
         <ActivityNote text="No creator fees yet." />
       ) : (

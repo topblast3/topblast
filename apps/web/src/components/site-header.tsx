@@ -49,6 +49,15 @@ function ApplicationHeader() {
         <NavLink href="/launch" pathname={pathname}>
           Launch
         </NavLink>
+        <NavLink href="/bridge" pathname={pathname}>
+          Bridge
+        </NavLink>
+        <NavLink href="/leaderboard" pathname={pathname}>
+          Leaderboard
+        </NavLink>
+        <NavLink href="/portfolio" pathname={pathname}>
+          Portfolio
+        </NavLink>
         <NavLink href="/fees" pathname={pathname}>
           Fees
         </NavLink>

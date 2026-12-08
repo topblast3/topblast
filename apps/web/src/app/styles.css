@@ -2786,6 +2786,17 @@ a.token-card:hover {
   color: var(--ink-soft);
   font-size: 0.85rem;
 }
+.activity-summary-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.activity-claim-button {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 0.82rem;
+}
 
 /* Trade panel */
 .trade-panel {
@@ -4440,6 +4451,75 @@ a.token-card:hover {
   align-items: center;
   gap: 7px;
 }
+.rewards-claim-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rewards-claim-button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 0.84rem;
+}
+.rewards-token-panel h2 {
+  margin: 0 0 14px;
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+}
+.rewards-token-list,
+.rewards-vault-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.rewards-token-list a,
+.rewards-vault-list li {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+.rewards-token-list a:hover {
+  background: var(--surface-3);
+}
+.rewards-token-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.rewards-token-identity span {
+  display: grid;
+  gap: 2px;
+}
+.rewards-token-identity small {
+  color: var(--ink-soft);
+}
+.rewards-vault-list li > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+.rewards-vault-list a {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+.rewards-vault-list a:hover {
+  text-decoration: underline;
+}
+.rewards-vault-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
 .buyback-actions {
   margin-top: 16px;
   display: flex;
@@ -4558,6 +4638,120 @@ a.token-card:hover {
   color: var(--night);
   background: #fff;
   border-color: #fff;
+}
+
+/* Bridge Hub, Portfolio, Leaderboard, and Status Networks */
+.bridge-hub-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bridge-token-picker h2 {
+  margin: 0 0 14px;
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+}
+.bridge-picker-item {
+  width: 100%;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  color: inherit;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  cursor: pointer;
+}
+.bridge-picker-item:hover {
+  background: var(--surface-3);
+}
+.bridge-picker-active {
+  background: var(--surface);
+  border-color: var(--ink);
+}
+.bridge-hub-panels {
+  display: grid;
+  gap: 16px;
+}
+.bridge-hub-link {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.bridge-hub-link a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+.bridge-hub-link a:hover {
+  text-decoration: underline;
+}
+.portfolio-balance {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-balance small {
+  color: var(--ink-soft);
+}
+.portfolio-chain-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.leaderboard-token-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.leaderboard-token-link:hover strong {
+  text-decoration: underline;
+}
+.leaderboard-token-link > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.leaderboard-token-link small {
+  color: var(--ink-soft);
+}
+.status-chains-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.status-chain-card {
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+.status-chain-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.status-chain-id span {
+  display: grid;
+  gap: 2px;
+}
+.status-chain-id small {
+  color: var(--ink-soft);
+}
+@media (max-width: 860px) {
+  .bridge-hub-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .url-prefix-input {
   display: flex;

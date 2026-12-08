@@ -62,6 +62,14 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
                   </span>
                 </Link>
                 <nav aria-label="Footer navigation">
+                  <Link href="/explore">Explore</Link>
+                  <Link href="/launch">Launch</Link>
+                  <Link href="/bridge">Bridge</Link>
+                  <Link href="/leaderboard">Leaderboard</Link>
+                  <Link href="/portfolio">Portfolio</Link>
+                  <Link href="/fees">Fees</Link>
+                  <Link href="/rewards">Creator rewards</Link>
+                  <Link href="/buyback">Buyback &amp; Burn</Link>
                   <Link href="/docs">Docs</Link>
                   <Link href="/security">Security</Link>
                   <Link href="/status">Status</Link>
