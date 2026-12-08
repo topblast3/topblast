@@ -25,6 +25,7 @@ function LandingHeader() {
         <Link href="#fees">05 Fees</Link>
         <Link href="#faq">07 FAQ</Link>
         <Link href="/docs">Docs</Link>
+        <Link href="/buyback">Buyback &amp; Burn</Link>
       </nav>
       <XLink className="header-social-link" />
       <Link className="box-link" href="/explore">
@@ -53,6 +54,9 @@ function ApplicationHeader() {
         </NavLink>
         <NavLink href="/rewards" pathname={pathname}>
           Creator rewards
+        </NavLink>
+        <NavLink href="/buyback" pathname={pathname}>
+          Buyback &amp; Burn
         </NavLink>
       </nav>
       <label className="header-search">

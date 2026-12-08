@@ -3502,8 +3502,12 @@ a.token-card:hover {
 .reward-empty {
   min-height: 220px;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
   flex-direction: column;
+}
+.reward-empty-action {
+  margin-top: 14px;
 }
 
 /* Information pages */
@@ -4308,9 +4312,13 @@ a.token-card:hover {
   align-items: center;
   pointer-events: none;
 }
-.token-chain-badges .chain-icon {
+.chain-icon {
   display: block;
+  flex: 0 0 auto;
   border-radius: 50%;
+  object-fit: cover;
+}
+.token-chain-badges .chain-icon {
   box-shadow: 0 0 0 2px var(--surface);
 }
 .token-chain-badges .chain-icon + .chain-icon {
@@ -4422,4 +4430,57 @@ a.token-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+.buyback-actions {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.buyback-contracts-panel h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: -0.05em;
+}
+.buyback-panel-copy {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.buyback-contract-list {
+  margin: 18px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.buyback-contract-list > div {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.buyback-contract-list dt {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.buyback-contract-list dd {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.buyback-address-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.buyback-address-row a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+.buyback-address-row a:hover {
+  text-decoration: underline;
 }

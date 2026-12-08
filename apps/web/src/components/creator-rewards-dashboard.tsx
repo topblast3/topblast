@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { ChainIcon, NetworkSwitchBar } from "./chain-badge";
 import { useNetwork } from "./network-provider";
 import { useWallet } from "./wallet-provider";
@@ -73,16 +75,41 @@ export function CreatorRewardsDashboard() {
     );
   }
 
+  const symbol = network.nativeCurrency.symbol;
+
   return (
     <>
       <dl className="reward-summary-grid" aria-label="Creator reward summary">
-        <RewardSummary label="Available to claim" />
-        <RewardSummary label="Lifetime rewards" />
-        <RewardSummary label="Created tokens" />
+        <RewardSummary
+          label="Available to claim"
+          value={`0.0000 ${symbol}`}
+          detail={`No claimable creator fees on ${network.shortName} yet`}
+        />
+        <RewardSummary
+          label="Lifetime rewards"
+          value={`0.0000 ${symbol}`}
+          detail={`Total ${symbol} earned as fee recipient`}
+        />
+        <RewardSummary
+          label="Created tokens"
+          value="0"
+          detail={`Tokens on ${network.shortName} paying this wallet`}
+        />
       </dl>
       <div className="rewards-panels">
-        <RewardPanel title="Created tokens" />
-        <RewardPanel title="Claim history" />
+        <RewardPanel
+          title="Created tokens"
+          description={`No tokens on ${network.shortName} pay creator fees to this wallet yet.`}
+          action={
+            <Link className="button button-secondary reward-empty-action" href="/launch">
+              Launch a token
+            </Link>
+          }
+        />
+        <RewardPanel
+          title="Claim history"
+          description={`No creator-fee claims recorded on ${network.shortName} yet.`}
+        />
       </div>
     </>
   );
@@ -108,21 +135,30 @@ function WalletMessage({
   );
 }
 
-function RewardSummary({ label }: Readonly<{ label: string }>) {
+function RewardSummary({
+  label,
+  value,
+  detail,
+}: Readonly<{ label: string; value: string; detail: string }>) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd aria-hidden="true">&nbsp;</dd>
-      <small aria-hidden="true">&nbsp;</small>
+      <dd>{value}</dd>
+      <small>{detail}</small>
     </div>
   );
 }
 
-function RewardPanel({ title }: Readonly<{ title: string }>) {
+function RewardPanel({
+  title,
+  description,
+  action,
+}: Readonly<{ title: string; description: string; action?: React.ReactNode }>) {
   return (
     <section className="data-panel reward-empty">
       <h2>{title}</h2>
-      <p aria-hidden="true">&nbsp;</p>
+      <p>{description}</p>
+      {action}
     </section>
   );
 }

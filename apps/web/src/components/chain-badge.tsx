@@ -11,42 +11,17 @@ export function ChainIcon({
   chain,
   size = 16,
 }: Readonly<{ chain: "robinhood" | "elysium"; size?: number }>) {
-  if (chain === "elysium") {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-        className="chain-icon chain-icon-elysium"
-      >
-        <circle cx="12" cy="12" r="12" fill="#0f172a" />
-        <path
-          d="M12 4.5L17.8 12L12 19.5L6.2 12L12 4.5Z"
-          stroke="#38bdf8"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <path d="M12 8.2L14.9 12L12 15.8L9.1 12L12 8.2Z" fill="#38bdf8" />
-      </svg>
-    );
-  }
+  const src = chain === "elysium" ? "/chains/elysium.jpg" : "/chains/robinhood.png";
   return (
-    <svg
+    <img
+      src={src}
+      alt=""
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
+      decoding="async"
       aria-hidden="true"
-      className="chain-icon chain-icon-robinhood"
-    >
-      <circle cx="12" cy="12" r="12" fill="#00c805" />
-      <path
-        d="M15.8 6.4C12.2 6.8 9.2 9.4 8.2 13.1L6.8 17.6L11.3 16.2C14.8 15.1 17.1 11.9 17.2 8.2L17.2 6.2L15.8 6.4ZM11.5 14.1L9.9 14.6L10.4 13C11.1 10.7 12.9 9.1 15.2 8.6C14.8 11.1 13.4 13.2 11.5 14.1Z"
-        fill="#0a0a0a"
-      />
-    </svg>
+      className={`chain-icon chain-icon-${chain}`}
+    />
   );
 }
 
