@@ -574,7 +574,7 @@ export function LaunchForm() {
               <strong className="multichain-title">
                 <ChainIcon chain="robinhood" size={16} />
                 <ChainIcon chain="elysium" size={16} />
-                <span>Multichain (TopBlast NTT)</span>
+                <span>Multichain (Wormhole NTT)</span>
               </strong>
               <small>
                 Same contract address on {network.shortName} and {peerChainName}. Trades on the{" "}
