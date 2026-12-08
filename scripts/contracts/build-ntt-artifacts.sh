@@ -20,7 +20,8 @@ git -C "$work" fetch -q --depth 1 origin "$NTT_COMMIT"
 git -C "$work" checkout -q FETCH_HEAD
 git -C "$work" submodule update -q --init --recursive --depth 1
 
-(cd "$work/evm" && FOUNDRY_PROFILE=prod forge build --skip test --skip script)
+rm -rf "$work/evm/test" "$work/evm/script"
+(cd "$work/evm" && FOUNDRY_PROFILE=prod forge build)
 
 mkdir -p "$out"
 extract() {
