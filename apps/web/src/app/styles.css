@@ -507,6 +507,15 @@ span.wallet-control {
   background: var(--accent);
   box-shadow: 0 0 0 4px rgb(254 71 1 / 25%);
 }
+.hero-status-chains,
+.hero-status-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-status-sep {
+  color: var(--night-soft);
+}
 .landing-hero h1 {
   grid-column: 7 / -1;
   grid-row: 2;
@@ -4483,4 +4492,45 @@ a.token-card:hover {
 }
 .buyback-address-row a:hover {
   text-decoration: underline;
+}
+.launch-buy-presets {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.launch-buy-presets button {
+  min-height: 32px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.launch-buy-presets button:hover {
+  background: var(--surface-3);
+}
+.launch-buy-presets button.preset-active {
+  color: #fff;
+  background: var(--night);
+  border-color: var(--night);
+}
+.url-prefix-input {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+.url-prefix-tag {
+  flex: 0 0 auto;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  user-select: none;
+}
+.url-prefix-input input {
+  min-width: 0;
+  flex: 1 1 auto;
 }

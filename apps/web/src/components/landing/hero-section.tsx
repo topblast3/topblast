@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
 import { stageNetworks } from "../../network-state";
+import { ChainIcon } from "../chain-badge";
 import { CountUp } from "../motion/count-up";
 import PatternWaves from "../pattern-waves/PatternWaves";
 
@@ -24,7 +25,18 @@ export function HeroSection() {
           direction={131}
         />
       </div>
-      <p className="hero-status">Live on {live.map((network) => network.name).join(" and ")}</p>
+      <p className="hero-status">
+        <span>Live on</span>
+        <span className="hero-status-chains">
+          {live.map((network, index) => (
+            <span className="hero-status-chain" key={network.key}>
+              {index > 0 ? <span className="hero-status-sep">and</span> : null}
+              <ChainIcon chain={network.chain} size={16} />
+              <span>{network.name}</span>
+            </span>
+          ))}
+        </span>
+      </p>
       <h1 id="hero-title">
         <span className="hero-line">Fair launches.</span>
         <br />

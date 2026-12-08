@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toHex } from "viem";
 
-import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../launch-form-state";
+import {
+  hasLaunchDraftErrors,
+  type LaunchDraft,
+  normalizeLaunchDraft,
+  parseInitialBuyWei,
+  validateLaunchDraft,
+} from "../launch-form-state";
 import { buildLaunchTransaction } from "../launch-transaction";
 import { nttChainNames, nttFactoryAddress, otherNttChain, isNttChainId } from "../ntt-state";
 import { ChainIcon, NetworkSwitchBar } from "./chain-badge";
@@ -19,6 +26,7 @@ const initialDraft: LaunchDraft = {
   website: "",
   xProfile: "",
   telegram: "",
+  initialBuy: "",
 };
 
 type SubmissionState =
@@ -72,9 +80,28 @@ export function LaunchForm() {
   const peerChainName = isNttChainId(network.chainId)
     ? nttChainNames[otherNttChain(network.chainId)]
     : null;
-  const validationErrors = validateLaunchDraft(draft);
+  const maxBuyLimit =
+    network.chainId === 99_901
+      ? { label: "0.093", wei: 93_000_000_000_000_000n, virtualReserveWei: 7_200_000_000_000_000_000n, presets: ["0", "0.02", "0.05", "0.093"] }
+      : network.chainId === 4_663
+        ? { label: "0.0032", wei: 3_200_000_000_000_000n, virtualReserveWei: 248_000_000_000_000_000n, presets: ["0", "0.001", "0.002", "0.0032"] }
+        : { label: "0.0005", wei: 500_000_000_000_000n, virtualReserveWei: 40_000_000_000_000_000n, presets: ["0", "0.0002", "0.0005"] };
+  const normalizedDraft = normalizeLaunchDraft(draft);
+  const validationErrors = validateLaunchDraft(
+    normalizedDraft,
+    maxBuyLimit.wei,
+    network.nativeCurrency.symbol,
+    maxBuyLimit.label,
+  );
   const errors = visibleErrors(validationErrors, touched, wasReviewed);
   const isValid = !hasLaunchDraftErrors(validationErrors);
+  const openingBuyWei = parseInitialBuyWei(draft.initialBuy) ?? 0n;
+  const estimatedNetWei = (openingBuyWei * 7_800n) / 10_000n;
+  const estimatedTokensOut =
+    estimatedNetWei > 0n
+      ? (1_000_000_000n * estimatedNetWei) / (maxBuyLimit.virtualReserveWei + estimatedNetWei)
+      : 0n;
+  const estimatedPct = Number(estimatedTokensOut) / 10_000_000;
 
   useEffect(() => {
     // Bring back what was typed before leaving for X authorization.
@@ -230,13 +257,18 @@ export function LaunchForm() {
     }
     let hash: `0x${string}` | null = null;
     try {
-      const metadata = await uploadMetadata(draft, xConnection.session);
-      const data = buildLaunchTransaction(draft, wallet.state.snapshot.account, metadata);
+      const metadata = await uploadMetadata(normalizedDraft, xConnection.session);
+      const data = buildLaunchTransaction(
+        normalizedDraft,
+        wallet.state.snapshot.account,
+        metadata,
+        openingBuyWei,
+      );
       const submitted = await wallet.sendTransaction({
         from: wallet.state.snapshot.account,
         to: launchFactory,
         data,
-        value: "0x0",
+        value: openingBuyWei > 0n ? toHex(openingBuyWei) : "0x0",
       });
       hash = submitted;
       setSubmission({ kind: "confirming", hash: submitted });
@@ -341,45 +373,114 @@ export function LaunchForm() {
           onChange={updateImage}
           onTouched={() => markTouched("image")}
         />
-        <FormField label="Website" error={errors.website} hint="Required · HTTPS">
-          <input
-            type="url"
-            placeholder="https://"
-            value={draft.website}
-            onChange={(event) => updateField("website", event.target.value)}
-            onBlur={() => markTouched("website")}
-            aria-invalid={Boolean(errors.website)}
-            required
-          />
+        <FormField
+          label="Website"
+          error={errors.website}
+          hint="Required · domain or full https:// URL"
+        >
+          <div className="url-prefix-input">
+            {!/^https?:\/\//iu.test(draft.website.trim()) ? (
+              <span className="url-prefix-tag" aria-hidden="true">
+                https://
+              </span>
+            ) : null}
+            <input
+              type="text"
+              inputMode="url"
+              placeholder="yourdomain.com"
+              value={draft.website}
+              onChange={(event) => updateField("website", event.target.value)}
+              onBlur={() => markTouched("website")}
+              aria-invalid={Boolean(errors.website)}
+              required
+            />
+          </div>
         </FormField>
         <FormField
           label="X profile"
           error={errors.xProfile}
-          hint="Required · https://x.com/username"
+          hint="Required · username or full https://x.com/ URL"
         >
-          <input
-            type="url"
-            placeholder="https://x.com/"
-            value={draft.xProfile}
-            onChange={(event) => updateField("xProfile", event.target.value)}
-            onBlur={() => markTouched("xProfile")}
-            aria-invalid={Boolean(errors.xProfile)}
-            required
-          />
+          <div className="url-prefix-input">
+            {!/^(https?:\/\/|(www\.)?(x|twitter)\.com\/)/iu.test(draft.xProfile.trim()) ? (
+              <span className="url-prefix-tag" aria-hidden="true">
+                https://x.com/
+              </span>
+            ) : null}
+            <input
+              type="text"
+              inputMode="url"
+              placeholder="username"
+              value={draft.xProfile}
+              onChange={(event) => updateField("xProfile", event.target.value)}
+              onBlur={() => markTouched("xProfile")}
+              aria-invalid={Boolean(errors.xProfile)}
+              required
+            />
+          </div>
         </FormField>
         <FormField
           label="Telegram"
           error={errors.telegram}
-          hint="Optional · https://t.me/name or @name"
+          hint="Optional · username or full https://t.me/ URL"
+        >
+          <div className="url-prefix-input">
+            {!/^(https?:\/\/|(www\.)?t\.me\/)/iu.test(draft.telegram.trim()) ? (
+              <span className="url-prefix-tag" aria-hidden="true">
+                https://t.me/
+              </span>
+            ) : null}
+            <input
+              type="text"
+              inputMode="url"
+              placeholder="username"
+              value={draft.telegram}
+              onChange={(event) => updateField("telegram", event.target.value)}
+              onBlur={() => markTouched("telegram")}
+              aria-invalid={Boolean(errors.telegram)}
+            />
+          </div>
+        </FormField>
+        <FormField
+          label={`Initial dev buy (${network.nativeCurrency.symbol})`}
+          error={errors.initialBuy}
+          hint={
+            openingBuyWei > 0n
+              ? `Est. ~${Number(estimatedTokensOut).toLocaleString()} ${draft.symbol || "tokens"} (${estimatedPct.toFixed(2)}% of supply) · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol}`
+              : `Optional · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol} (1% supply cap per tx)`
+          }
         >
           <input
             type="text"
-            placeholder="https://t.me/"
-            value={draft.telegram}
-            onChange={(event) => updateField("telegram", event.target.value)}
-            onBlur={() => markTouched("telegram")}
-            aria-invalid={Boolean(errors.telegram)}
+            inputMode="decimal"
+            placeholder="0"
+            value={draft.initialBuy ?? ""}
+            onChange={(event) => updateField("initialBuy", event.target.value)}
+            onBlur={() => markTouched("initialBuy")}
+            aria-invalid={Boolean(errors.initialBuy)}
           />
+          <div className="launch-buy-presets" role="group" aria-label="Initial dev buy presets">
+            {maxBuyLimit.presets.map((preset) => {
+              const current = (draft.initialBuy ?? "").trim() || "0";
+              const active = current === preset;
+              const isMax = preset === maxBuyLimit.label;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  className={active ? "preset-active" : undefined}
+                  onClick={() => {
+                    updateField("initialBuy", preset === "0" ? "" : preset);
+                    markTouched("initialBuy");
+                  }}
+                >
+                  {preset === "0"
+                    ? "No dev buy"
+                    : `${isMax ? "Max " : ""}${preset} ${network.nativeCurrency.symbol}`}
+                </button>
+              );
+            })}
+          </div>
         </FormField>
         <div className="x-connection">
           <div>
@@ -436,6 +537,14 @@ export function LaunchForm() {
         </div>
         <dl>
           <ReviewItem label="Supply" value="1,000,000,000 tokens" />
+          <ReviewItem
+            label="Initial dev buy"
+            value={
+              openingBuyWei > 0n
+                ? `${draft.initialBuy?.trim()} ${network.nativeCurrency.symbol}`
+                : `0 ${network.nativeCurrency.symbol}`
+            }
+          />
           <ReviewItem label="Creator fee" value="1%" />
           <ReviewItem label="Graduation" value={`${network.graduationThreshold} curve reserve`} />
           <ReviewItem label="Post-graduation LP" value="Permanently burned" />
@@ -522,6 +631,7 @@ const allFieldsTouched: Readonly<Record<keyof LaunchDraft, boolean>> = {
   website: true,
   xProfile: true,
   telegram: true,
+  initialBuy: true,
 };
 
 function visibleErrors(

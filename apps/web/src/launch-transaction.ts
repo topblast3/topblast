@@ -1,6 +1,11 @@
 import { encodeFunctionData, keccak256, stringToHex, zeroAddress } from "viem";
 
-import type { LaunchDraft } from "./launch-form-state";
+import {
+  type LaunchDraft,
+  normalizeTelegramInput,
+  normalizeWebsiteInput,
+  normalizeXProfileInput,
+} from "./launch-form-state";
 
 const launchFactoryAbi = [
   {
@@ -49,6 +54,7 @@ export function buildLaunchTransaction(
   draft: LaunchDraft,
   creator: `0x${string}`,
   metadata: PreparedLaunchMetadata,
+  openingBuyNative = 0n,
 ) {
   const userSalt = keccak256(
     stringToHex(`${creator}:${Date.now()}:${crypto.randomUUID()}:${draft.symbol}`),
@@ -66,7 +72,7 @@ export function buildLaunchTransaction(
         feeRecipient: creator,
         creatorFeeBps: 100,
         feeDestination: { kind: 0, buybackBps: 0 },
-        openingBuyNative: 0n,
+        openingBuyNative,
         openingBuyMinTokens: 0n,
       },
       metadata.imageHash,
@@ -76,21 +82,17 @@ export function buildLaunchTransaction(
 }
 
 export function buildMetadataDocument(draft: LaunchDraft, imageUri: string) {
-  const telegram = draft.telegram.trim();
+  const telegram = normalizeTelegramInput(draft.telegram);
   const metadata = JSON.stringify({
     name: draft.name.trim(),
     symbol: draft.symbol,
     description: draft.description.trim(),
     image: imageUri,
     links: {
-      website: draft.website.trim(),
-      x: draft.xProfile.trim(),
-      ...(telegram ? { telegram: normalizeTelegram(telegram) } : {}),
+      website: normalizeWebsiteInput(draft.website),
+      x: normalizeXProfileInput(draft.xProfile),
+      ...(telegram ? { telegram } : {}),
     },
   });
   return metadata;
-}
-
-function normalizeTelegram(value: string): string {
-  return value.startsWith("@") ? `https://t.me/${value.slice(1)}` : value;
 }
