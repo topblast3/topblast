@@ -90,10 +90,10 @@ if (rpcChainId !== chainId) {
 }
 const chainLabel = `[${chainNames[chainId]} (${chainId})]`;
 console.log(`${chainLabel} Topblast indexer starting`);
+let syncing = false;
 await synchronize();
 console.log(`${chainLabel} Topblast indexer is following finalized blocks`);
 
-let syncing = false;
 const timer = setInterval(() => {
   if (!syncing) void synchronize().catch(reportFailure);
 }, 4_000);
