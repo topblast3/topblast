@@ -93,7 +93,10 @@ console.log(`${chainLabel} Topblast indexer starting`);
 await synchronize();
 console.log(`${chainLabel} Topblast indexer is following finalized blocks`);
 
-const timer = setInterval(() => void synchronize().catch(reportFailure), 4_000);
+let syncing = false;
+const timer = setInterval(() => {
+  if (!syncing) void synchronize().catch(reportFailure);
+}, 4_000);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     clearInterval(timer);
@@ -102,24 +105,38 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 
 async function synchronize() {
-  const latest = await rpc.getBlockNumber();
-  const target = latest > confirmationDepth ? latest - confirmationDepth : 0n;
-  let cursor = await nextBlock();
+  if (syncing) return;
+  syncing = true;
+  try {
+    const latest = await rpc.getBlockNumber();
+    const target = latest > confirmationDepth ? latest - confirmationDepth : 0n;
+    let cursor = await nextBlock();
+    let batchesSinceCheckpoint = 0;
 
-  while (cursor <= target) {
-    const end = min(cursor + batchSize - 1n, target);
-    try {
-      await indexRange(cursor, end);
-    } catch (error) {
-      if (batchSize > minimumBatchSize && isBlockRangeError(error)) {
-        batchSize = batchSize / 2n > minimumBatchSize ? batchSize / 2n : minimumBatchSize;
-        console.warn(`${chainLabel} RPC rejected the log span; retrying with ${batchSize} blocks`);
-        continue;
+    while (cursor <= target) {
+      const end = min(cursor + batchSize - 1n, target);
+      const forceCheckpoint = end === target || batchesSinceCheckpoint >= 20;
+      try {
+        const persisted = await indexRange(cursor, end, forceCheckpoint);
+        batchesSinceCheckpoint = persisted ? 0 : batchesSinceCheckpoint + 1;
+      } catch (error) {
+        if (batchSize > minimumBatchSize && isBlockRangeError(error)) {
+          batchSize = batchSize / 2n > minimumBatchSize ? batchSize / 2n : minimumBatchSize;
+          console.warn(`${chainLabel} RPC rejected the log span; retrying with ${batchSize} blocks`);
+          continue;
+        }
+        if (isRateLimitError(error)) {
+          console.warn(`${chainLabel} RPC rate limited (429); backing off 2s`);
+          await new Promise((resolve) => setTimeout(resolve, 2_000));
+          continue;
+        }
+        throw error;
       }
-      throw error;
+      console.log(`${chainLabel} Indexed blocks ${cursor}-${end}`);
+      cursor = end + 1n;
     }
-    console.log(`${chainLabel} Indexed blocks ${cursor}-${end}`);
-    cursor = end + 1n;
+  } finally {
+    syncing = false;
   }
 }
 
@@ -145,6 +162,14 @@ function isBlockRangeError(error: unknown): boolean {
   );
 }
 
+function isRateLimitError(error: unknown): boolean {
+  const parts: string[] = [];
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    parts.push(cause.message, (cause as { details?: unknown }).details?.toString() ?? "");
+  }
+  return /429|too many requests|rate limit/iu.test(parts.join(" "));
+}
+
 async function nextBlock(): Promise<bigint> {
   const result = await pool.query(
     "select finalized_block from sync_checkpoints where chain_id = $1",
@@ -153,21 +178,71 @@ async function nextBlock(): Promise<bigint> {
   return result.rows[0] ? BigInt(result.rows[0].finalized_block) + 1n : deploymentBlock;
 }
 
-async function indexRange(fromBlock: bigint, toBlock: bigint) {
-  const factories = nttIndex === null ? factory : [factory, nttIndex.factory];
-  const [launchLogs, finalBlock, identityLogs, nttDeployerLogs] = await Promise.all([
-    rpc.getLogs({ address: factories, fromBlock, toBlock }),
-    rpc.getBlock({ blockNumber: toBlock }),
-    identityRegistry === null
-      ? Promise.resolve([])
-      : rpc.getLogs({ address: identityRegistry, fromBlock, toBlock }),
-    nttIndex === null
-      ? Promise.resolve([])
-      : rpc.getLogs({ address: nttIndex.tokenDeployer, fromBlock, toBlock }),
-  ]);
-  const curveLogs = await fetchCurveLogs(launchLogs, fromBlock, toBlock);
+async function indexRange(
+  fromBlock: bigint,
+  toBlock: bigint,
+  forceCheckpoint: boolean,
+): Promise<boolean> {
+  const factorySet = new Set<string>([factory.toLowerCase()]);
+  if (nttIndex !== null) factorySet.add(nttIndex.factory.toLowerCase());
+  const curveList = await knownCurves();
+  const curveSet = new Set<string>(curveList.map((item) => item.toLowerCase()));
+  const identityAddr = identityRegistry?.toLowerCase() ?? null;
+  const nttDeployerAddr = nttIndex?.tokenDeployer.toLowerCase() ?? null;
+
+  const watchedAddresses = [
+    ...new Set<Address>([
+      factory,
+      ...(nttIndex ? [nttIndex.factory, nttIndex.tokenDeployer] : []),
+      ...(identityRegistry ? [identityRegistry] : []),
+      ...curveList,
+    ]),
+  ];
+  const allLogs = (await rpc.getLogs({
+    address: watchedAddresses,
+    fromBlock,
+    toBlock,
+  })) as unknown as RpcLog[];
+
+  const launchLogs: RpcLog[] = [];
+  const identityLogs: RpcLog[] = [];
+  const nttDeployerLogs: RpcLog[] = [];
+  const curveLogs: RpcLog[] = [];
+  for (const log of allLogs) {
+    const addr = log.address.toLowerCase();
+    if (factorySet.has(addr)) launchLogs.push(log);
+    else if (identityAddr !== null && addr === identityAddr) identityLogs.push(log);
+    else if (nttDeployerAddr !== null && addr === nttDeployerAddr) nttDeployerLogs.push(log);
+    else if (curveSet.has(addr)) curveLogs.push(log);
+  }
+
+  // If a token launched in this batch, fetch its newly created curve logs in the same range.
+  const newCurves: Address[] = [];
+  for (const log of launchLogs) {
+    const curve = extractLaunchedCurve(log);
+    if (curve && !curveSet.has(curve.toLowerCase())) newCurves.push(curve);
+  }
+  if (newCurves.length > 0) {
+    const extra = (await rpc.getLogs({
+      address: newCurves,
+      fromBlock,
+      toBlock,
+    })) as unknown as RpcLog[];
+    curveLogs.push(...extra);
+  }
+
   const v4 = await fetchV4SwapLogs(curveLogs, fromBlock, toBlock);
   const nttManagerLogs = await fetchNttManagerLogs(nttDeployerLogs, fromBlock, toBlock);
+  const hasEvents =
+    launchLogs.length > 0 ||
+    curveLogs.length > 0 ||
+    identityLogs.length > 0 ||
+    v4.logs.length > 0 ||
+    nttDeployerLogs.length > 0 ||
+    nttManagerLogs.length > 0;
+  if (!hasEvents && !forceCheckpoint) return false;
+
+  const finalBlock = await rpc.getBlock({ blockNumber: toBlock });
   const client = await pool.connect();
 
   try {
@@ -188,22 +263,13 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
     }
     await persistBlockCheckpoint(client, toBlock, finalBlock);
     await client.query("commit");
+    return true;
   } catch (error) {
     await client.query("rollback");
     throw error;
   } finally {
     client.release();
   }
-}
-
-async function fetchCurveLogs(launchLogs: readonly RpcLog[], fromBlock: bigint, toBlock: bigint) {
-  const curves = new Set(await knownCurves());
-  for (const log of launchLogs) {
-    const curve = extractLaunchedCurve(log);
-    if (curve) curves.add(curve);
-  }
-  if (curves.size === 0) return [];
-  return rpc.getLogs({ address: [...curves], fromBlock, toBlock });
 }
 
 async function fetchV4SwapLogs(curveLogs: readonly RpcLog[], fromBlock: bigint, toBlock: bigint) {

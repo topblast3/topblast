@@ -122,12 +122,13 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
   }, [load]);
 
   const refreshAfterTrade = useCallback(() => {
-    void load(undefined, true);
-    setMarketRefresh((value) => value + 1);
-    window.setTimeout(() => {
+    const refresh = () => {
       void load(undefined, true);
       setMarketRefresh((value) => value + 1);
-    }, 4_000);
+    };
+    refresh();
+    window.setTimeout(refresh, 2_500);
+    window.setTimeout(refresh, 6_000);
   }, [load]);
 
   const view = presentTokenDetail(state);
