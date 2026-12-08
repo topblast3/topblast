@@ -61,28 +61,38 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
                     <small>Built for Robinhood Chain and Elysium.</small>
                   </span>
                 </Link>
-                <nav aria-label="Footer navigation">
-                  <Link href="/explore">Explore</Link>
-                  <Link href="/launch">Launch</Link>
-                  <Link href="/bridge">Bridge</Link>
-                  <Link href="/leaderboard">Leaderboard</Link>
-                  <Link href="/portfolio">Portfolio</Link>
-                  <Link href="/fees">Fees</Link>
-                  <Link href="/rewards">Creator rewards</Link>
-                  <Link href="/buyback">Buyback &amp; Burn</Link>
-                  <Link href="/docs">Docs</Link>
-                  <Link href="/security">Security</Link>
-                  <Link href="/status">Status</Link>
-                  <a
-                    className="footer-social-link"
-                    href={officialXProfile().url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label="Topblast on X"
-                    title={`Follow @${officialXProfile().handle} on X`}
-                  >
-                    <XIcon />
-                  </a>
+                <nav aria-label="Footer navigation" className="footer-columns">
+                  <div className="footer-column">
+                    <strong>App</strong>
+                    <Link href="/explore">Explore</Link>
+                    <Link href="/launch">Launch</Link>
+                    <Link href="/bridge">Bridge</Link>
+                    <Link href="/leaderboard">Leaderboard</Link>
+                    <Link href="/portfolio">Portfolio</Link>
+                  </div>
+                  <div className="footer-column">
+                    <strong>Economics</strong>
+                    <Link href="/fees">Fees</Link>
+                    <Link href="/rewards">Creator rewards</Link>
+                    <Link href="/buyback">Buyback &amp; Burn</Link>
+                  </div>
+                  <div className="footer-column">
+                    <strong>Resources</strong>
+                    <Link href="/docs">Docs</Link>
+                    <Link href="/security">Security</Link>
+                    <Link href="/status">Status</Link>
+                    <a
+                      className="footer-social-link"
+                      href={officialXProfile().url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Topblast on X"
+                      title={`Follow @${officialXProfile().handle} on X`}
+                    >
+                      <XIcon />
+                      <span>@{officialXProfile().handle}</span>
+                    </a>
+                  </div>
                 </nav>
               </footer>
             </TransactionResultProvider>

@@ -2,12 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { shortAccount } from "../wallet-state";
 import { useNetwork } from "./network-provider";
 import { availableNetworkKey, availableNetworks, officialXProfile } from "../network-state";
+import { SearchTokenModal } from "./search-token-modal";
 import { useWallet } from "./wallet-provider";
+
+const appNavItems = [
+  { href: "/explore", label: "Explore" },
+  { href: "/launch", label: "Launch" },
+  { href: "/bridge", label: "Bridge" },
+  { href: "/rewards", label: "Rewards" },
+  { href: "/buyback", label: "Buyback" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/portfolio", label: "Portfolio" },
+  { href: "/fees", label: "Fees" },
+  { href: "/docs", label: "Docs" },
+] as const;
 
 export function SiteHeader() {
   return usePathname() === "/" ? <LandingHeader /> : <ApplicationHeader />;
@@ -38,59 +51,144 @@ function LandingHeader() {
 function ApplicationHeader() {
   const pathname = usePathname();
   const { network, selectNetwork } = useNetwork();
+  const headerRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(5);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    const computeVisible = () => {
+      const width = headerRef.current?.clientWidth ?? 1280;
+      // Dynamically fit as many nav items as the available header width allows.
+      if (width >= 1560) setVisibleCount(9);
+      else if (width >= 1440) setVisibleCount(7);
+      else if (width >= 1320) setVisibleCount(6);
+      else if (width >= 1180) setVisibleCount(5);
+      else if (width >= 980) setVisibleCount(4);
+      else if (width >= 560) setVisibleCount(4);
+      else setVisibleCount(3);
+    };
+    computeVisible();
+    const observer = new ResizeObserver(computeVisible);
+    if (headerRef.current) observer.observe(headerRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onOutside = (event: PointerEvent) => {
+      if (!moreRef.current?.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
+
+  const visibleItems = appNavItems.slice(0, visibleCount);
+  const overflowItems = appNavItems.slice(visibleCount);
+  const overflowActive = overflowItems.some(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
 
   return (
-    <header className="application-header">
-      <Brand />
-      <nav aria-label="Primary navigation" className="application-nav">
-        <NavLink href="/explore" pathname={pathname}>
-          Explore
-        </NavLink>
-        <NavLink href="/launch" pathname={pathname}>
-          Launch
-        </NavLink>
-        <NavLink href="/bridge" pathname={pathname}>
-          Bridge
-        </NavLink>
-        <NavLink href="/leaderboard" pathname={pathname}>
-          Leaderboard
-        </NavLink>
-        <NavLink href="/portfolio" pathname={pathname}>
-          Portfolio
-        </NavLink>
-        <NavLink href="/fees" pathname={pathname}>
-          Fees
-        </NavLink>
-        <NavLink href="/rewards" pathname={pathname}>
-          Creator rewards
-        </NavLink>
-        <NavLink href="/buyback" pathname={pathname}>
-          Buyback &amp; Burn
-        </NavLink>
-      </nav>
-      <label className="header-search">
-        <span className="sr-only">Search tokens</span>
-        <input type="search" placeholder="Search token, ticker, address" disabled />
-      </label>
-      <label className="chain-selector">
-        <span className="sr-only">Active network</span>
-        <select
-          value={network.key}
-          onChange={(event) => {
-            const key = availableNetworkKey(event.target.value);
-            if (key !== null) selectNetwork(key);
-          }}
-        >
-          {availableNetworks().map((option) => (
-            <option key={option.key} value={option.key}>
-              {option.shortName} · {option.chainId}
-            </option>
+    <>
+      <header ref={headerRef} className="application-header">
+        <Brand />
+        <nav aria-label="Primary navigation" className="application-nav">
+          {visibleItems.map((item) => (
+            <NavLink key={item.href} href={item.href} pathname={pathname}>
+              {item.label}
+            </NavLink>
           ))}
-        </select>
-      </label>
-      <XLink className="header-social-link" />
-      <WalletControl />
-    </header>
+          {overflowItems.length > 0 ? (
+            <div ref={moreRef} className="nav-more-wrap">
+              <button
+                type="button"
+                className={overflowActive ? "nav-more-button nav-active" : "nav-more-button"}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                onClick={() => setMoreOpen((prev) => !prev)}
+              >
+                <span>More</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              {moreOpen ? (
+                <div className="nav-more-menu" role="menu">
+                  {overflowItems.map((item) => {
+                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        role="menuitem"
+                        className={active ? "nav-more-item nav-more-item-active" : "nav-more-item"}
+                        onClick={() => setMoreOpen(false)}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </nav>
+        <button
+          type="button"
+          className="header-search header-search-trigger"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Search tokens by name, ticker, or contract address"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M16.5 16.5L21 21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          <span className="header-search-placeholder">Search token, ticker, CA</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <label className="chain-selector">
+          <span className="sr-only">Active network</span>
+          <select
+            value={network.key}
+            onChange={(event) => {
+              const key = availableNetworkKey(event.target.value);
+              if (key !== null) selectNetwork(key);
+            }}
+          >
+            {availableNetworks().map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.shortName} · {option.chainId}
+              </option>
+            ))}
+          </select>
+        </label>
+        <XLink className="header-social-link" />
+        <WalletControl />
+      </header>
+      <SearchTokenModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
   );
 }
 
