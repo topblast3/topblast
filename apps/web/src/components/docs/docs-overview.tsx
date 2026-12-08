@@ -23,7 +23,7 @@ const pillars = [
 const steps = [
   {
     title: "1. Prepare the token",
-    text: "Choose the chain, name, ticker, image, links, fee recipient and a creator fee from 0% to 10%. Metadata and image are committed onchain by hash. Optionally turn on Multichain (Wormhole NTT).",
+    text: "Choose the chain, name, ticker, image, links, fee recipient and a creator fee from 0% to 10%. Metadata and image are committed onchain by hash. Optionally turn on Multichain (TopBlast NTT).",
   },
   {
     title: "2. Launch",

@@ -36,7 +36,7 @@ export function NttPanel({
   return (
     <section className="data-panel ntt-panel" aria-labelledby="ntt-title">
       <div className="ntt-panel-head">
-        <p className="eyebrow">Multichain · Wormhole NTT</p>
+        <p className="eyebrow">Multichain · TopBlast NTT</p>
         <span className={`ntt-status ntt-status-${ntt.status}`}>{nttStatusLabel(ntt.status)}</span>
       </div>
       <h2 id="ntt-title">Same contract address on {home} and {spoke}</h2>
