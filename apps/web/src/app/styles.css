@@ -4858,7 +4858,8 @@ a.token-card:hover {
 }
 .header-search-trigger:hover {
   color: #fff;
-  background: rgb(255 255 255 / 12%);
+  background: rgb(17 17 17 / 90%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
 }
 .header-search-trigger svg {
   width: 15px;
