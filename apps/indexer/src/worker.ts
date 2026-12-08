@@ -88,9 +88,10 @@ const rpcChainId = await rpc.getChainId();
 if (rpcChainId !== chainId) {
   throw new Error(`${rpcVariable} serves chain ${rpcChainId}, expected ${chainId}`);
 }
-console.log(`Topblast indexer starting on ${chainNames[chainId]} (${chainId})`);
+const chainLabel = `[${chainNames[chainId]} (${chainId})]`;
+console.log(`${chainLabel} Topblast indexer starting`);
 await synchronize();
-console.log("Topblast indexer is following finalized blocks");
+console.log(`${chainLabel} Topblast indexer is following finalized blocks`);
 
 const timer = setInterval(() => void synchronize().catch(reportFailure), 4_000);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -112,12 +113,12 @@ async function synchronize() {
     } catch (error) {
       if (batchSize > minimumBatchSize && isBlockRangeError(error)) {
         batchSize = batchSize / 2n > minimumBatchSize ? batchSize / 2n : minimumBatchSize;
-        console.warn(`RPC rejected the log span; retrying with ${batchSize} blocks`);
+        console.warn(`${chainLabel} RPC rejected the log span; retrying with ${batchSize} blocks`);
         continue;
       }
       throw error;
     }
-    console.log(`Indexed blocks ${cursor}-${end}`);
+    console.log(`${chainLabel} Indexed blocks ${cursor}-${end}`);
     cursor = end + 1n;
   }
 }
@@ -282,7 +283,7 @@ function min(left: bigint, right: bigint) {
 }
 
 function reportFailure(error: unknown) {
-  console.error(error instanceof Error ? error.message : "Indexer synchronization failed");
+  console.error(`${chainLabel} ${error instanceof Error ? error.message : "Indexer synchronization failed"}`);
 }
 
 /**
@@ -373,7 +374,7 @@ function v4Configuration(): V4IndexConfiguration | null {
   const hook = environment.TOPBLAST_HOOK_ADDRESS?.trim();
   const poolManager = environment.TOPBLAST_V4_POOL_MANAGER?.trim();
   if (!hook || !poolManager) {
-    console.log("Post-graduation swap indexing is off: set TOPBLAST_HOOK_ADDRESS and TOPBLAST_V4_POOL_MANAGER");
+    console.log(`${chainLabel} Post-graduation swap indexing is off: set TOPBLAST_HOOK_ADDRESS and TOPBLAST_V4_POOL_MANAGER`);
     return null;
   }
   const lpFee = Number(environment.TOPBLAST_V4_LP_FEE?.trim() || "0");

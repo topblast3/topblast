@@ -90,7 +90,11 @@ const server = createServer((request, response) => {
   void serve(request, response, handle);
 });
 server.listen(configuration.port, "0.0.0.0", () => {
-  console.log(`Topblast backend listening on port ${configuration.port}`);
+  const chains = [configuration.chainId, ...configuration.additionalChains.map((c) => c.chainId)];
+  const nttMode = process.env.TOPBLAST_NTT_MODE_ENABLED?.trim() === "true";
+  console.log(
+    `Topblast backend listening on port ${configuration.port} (chains: ${chains.join(", ")}, nttMode: ${nttMode})`,
+  );
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -107,6 +111,19 @@ async function serve(
   try {
     const request = await webRequest(incoming, configuration.port);
     const response = (await handleLaunchCapability(request)) ?? (await handler(request));
+    const url = new URL(request.url);
+    if (url.pathname !== "/v1/health") {
+      const chainIdParam = url.searchParams.get("chainId");
+      console.log(
+        JSON.stringify({
+          service: "topblast-backend",
+          method: request.method,
+          path: url.pathname,
+          status: response.status,
+          chainId: chainIdParam && /^\d+$/u.test(chainIdParam) ? Number(chainIdParam) : null,
+        }),
+      );
+    }
     outgoing.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch {
@@ -190,7 +207,7 @@ function readAttester(chainId: number, rpcUrl: string, suffix: string) {
     attesterPrivateKey: privateKey as `0x${string}`,
   });
   void attester.isConfiguredAttester().then((ok) => {
-    if (!ok) console.error(`${keyName} is not the attester of ${registryName}`);
+    if (!ok) console.error(`[chain ${chainId}] ${keyName} is not the attester of ${registryName}`);
   });
   return attester;
 }

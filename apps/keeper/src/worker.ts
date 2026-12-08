@@ -13,9 +13,20 @@ import type { KeeperEvent, KeeperReporter } from "./types.js";
 applyChainScopedEnvironment();
 const enabled = booleanEnvironment("TOPBLAST_GRADUATION_KEEPER_ENABLED", false);
 
+const keeperChainNames: Record<number, string> = {
+  4_663: "Robinhood Chain",
+  46_630: "Robinhood Testnet",
+  99_901: "Elysium",
+  99_801: "Elysium Testnet",
+};
+
 if (!enabled) {
-  console.log("Topblast graduation keeper is disabled by configuration");
-  setInterval(() => console.log("Topblast graduation keeper remains disabled"), 300_000);
+  const configuredChain = process.env.TOPBLAST_CHAIN_ID?.trim() || "unknown";
+  const label = keeperChainNames[Number(configuredChain)]
+    ? `[${keeperChainNames[Number(configuredChain)]} (${configuredChain})]`
+    : `[chain ${configuredChain}]`;
+  console.log(`${label} Topblast graduation keeper is disabled by configuration`);
+  setInterval(() => console.log(`${label} Topblast graduation keeper remains disabled`), 300_000);
 } else {
   await startKeeper();
 }
@@ -49,7 +60,8 @@ async function startKeeper() {
     graduationTransport(publicClient, walletClient, account),
     { gasBufferBps: integerEnvironment("KEEPER_GAS_BUFFER_BPS", 2_000) },
   );
-  const loop = new GraduationLoop(repository, chain, consoleReporter(), {
+  const chainLabel = `[${keeperChainNames[chainId]} (${chainId})]`;
+  const loop = new GraduationLoop(repository, chain, consoleReporter(chainId), {
     batchSize: integerEnvironment("KEEPER_BATCH_SIZE", 10),
     retryPolicy: {
       maxAttempts: integerEnvironment("KEEPER_MAX_ATTEMPTS", 8),
@@ -66,13 +78,13 @@ async function startKeeper() {
     try {
       await loop.runOnce();
     } catch (error) {
-      console.error("Topblast graduation keeper cycle failed", readableError(error));
+      console.error(`${chainLabel} Topblast graduation keeper cycle failed`, readableError(error));
     } finally {
       running = false;
     }
   };
 
-  console.log(`Topblast graduation keeper active on chain ${chainId}`);
+  console.log(`${chainLabel} Topblast graduation keeper active`);
   await run();
   const timer = setInterval(() => void run(), interval);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -138,10 +150,18 @@ function database(pool: pg.Pool): SqlClient {
   };
 }
 
-function consoleReporter(): KeeperReporter {
+function consoleReporter(defaultChainId: number): KeeperReporter {
   return {
     emit(event: KeeperEvent) {
-      console.log(JSON.stringify({ service: "topblast-keeper", ...event }));
+      const resolvedChainId = event.chainId ?? defaultChainId;
+      console.log(
+        JSON.stringify({
+          service: "topblast-keeper",
+          ...event,
+          chainId: resolvedChainId,
+          chainName: keeperChainNames[resolvedChainId] ?? `chain-${resolvedChainId}`,
+        }),
+      );
     },
   };
 }

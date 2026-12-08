@@ -130,7 +130,7 @@ async function start() {
         { token: open.token, homeManager: open.home, spokeManager: open.spoke },
       );
       if (verdict.kind === "anomaly") {
-        console.error(JSON.stringify({ service: "topblast-ntt-keeper", alert: "supply-anomaly-paused", token: open.token, excess: verdict.excess.toString() }));
+        console.error(JSON.stringify({ service: "topblast-ntt-keeper", chainId: homeId, chainName: nttChains[homeId].name, alert: "supply-anomaly-paused", token: open.token, excess: verdict.excess.toString() }));
       }
     }
   };
@@ -139,10 +139,10 @@ async function start() {
     for (const expansion of await repository.claim(5)) {
       try {
         const status = await expander.run(expansion);
-        console.log(JSON.stringify({ service: "topblast-ntt-keeper", token: expansion.token, status }));
+        console.log(JSON.stringify({ service: "topblast-ntt-keeper", chainId: expansion.homeChainId, chainName: nttChains[expansion.homeChainId].name, token: expansion.token, status }));
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown NTT keeper error";
-        console.error(JSON.stringify({ service: "topblast-ntt-keeper", token: expansion.token, error: message }));
+        console.error(JSON.stringify({ service: "topblast-ntt-keeper", chainId: expansion.homeChainId, chainName: nttChains[expansion.homeChainId].name, token: expansion.token, error: message }));
         await repository.scheduleRetry(expansion.token, message, new Date(Date.now() + 60_000));
       }
     }
