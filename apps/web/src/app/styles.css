@@ -4519,6 +4519,46 @@ a.token-card:hover {
   background: var(--night);
   border-color: var(--night);
 }
+.launch-review .launch-dev-buy .form-field {
+  margin: 14px 0;
+  padding: 16px 18px;
+  color: #fff;
+  background: rgb(255 255 255 / 6%);
+  box-shadow: inset 0 0 0 1px var(--night-line);
+}
+.launch-review .launch-dev-buy .form-field:focus-within {
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+.launch-review .launch-dev-buy .form-field > span {
+  color: #fff;
+  font-weight: 600;
+}
+.launch-review .launch-dev-buy .form-field input {
+  color: #fff;
+}
+.launch-review .launch-dev-buy .form-field input::placeholder {
+  color: var(--night-soft);
+}
+.launch-review .launch-dev-buy .form-field small {
+  color: var(--night-soft);
+}
+.launch-review .launch-dev-buy .form-field .field-error {
+  color: #ff7a64;
+}
+.launch-review .launch-dev-buy .launch-buy-presets button {
+  color: var(--night-soft);
+  background: rgb(255 255 255 / 8%);
+  border-color: var(--night-line);
+}
+.launch-review .launch-dev-buy .launch-buy-presets button:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 14%);
+}
+.launch-review .launch-dev-buy .launch-buy-presets button.preset-active {
+  color: var(--night);
+  background: #fff;
+  border-color: #fff;
+}
 .url-prefix-input {
   display: flex;
   align-items: center;

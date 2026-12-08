@@ -1,45 +1,49 @@
 import { siteDeployments } from "../../deployments";
-import { DocsCards, DocsFacts, DocsSection } from "./docs-blocks";
+import { DocsCards, DocsFacts, DocsSection, DocsTable } from "./docs-blocks";
 
 const pillars = [
   {
     title: "Fixed supply",
-    text: "Every token is a plain ERC-20 with exactly 1,000,000,000 units, minted once to its bonding curve.",
+    text: "Every token is a standard ERC-20 with exactly 1,000,000,000 units, minted once to its bonding curve.",
   },
   {
     title: "Fair start",
-    text: "There is no creator allocation, team reserve or presale. Everyone buys from the same curve.",
-  },
-  {
-    title: "Automatic graduation",
-    text: "When the curve fills, reserves migrate into a Uniswap v4 pool without any manual step.",
+    text: "There is no creator allocation, team reserve, or presale. Everyone buys from the same curve.",
   },
   {
     title: "Burned liquidity",
-    text: "The graduated LP position is sent to the dead address, so liquidity can never be pulled.",
+    text: "When the curve fills, reserves move automatically into a Uniswap v4 pool, and the LP position is sent to a dead address so liquidity can never be withdrawn.",
+  },
+  {
+    title: "Multichain (Topblast NTT)",
+    text: "Creators can launch a token that lives natively on both Robinhood Chain and Elysium with the same contract address on both chains.",
   },
 ];
 
 const steps = [
   {
     title: "1. Prepare the token",
-    text: "Choose the permanent name, ticker, image, links, fee recipient and a creator fee from 0% to 10%. Metadata and image are committed onchain by hash.",
+    text: "Choose the chain, name, ticker, image, links, fee recipient and a creator fee from 0% to 10%. Metadata and image are committed onchain by hash. Optionally turn on Multichain (Wormhole NTT).",
   },
   {
     title: "2. Launch",
-    text: "The launch factory deploys the token through the token deployer and a dedicated curve through the curve deployer, in one transaction.",
+    text: "The launch factory deploys the token and its bonding curve in a single transaction.",
   },
   {
     title: "3. Trade on the curve",
-    text: "Buys and sells go through the swap router. Price follows a constant-product curve with virtual reserves, and progress toward graduation is visible on every token page.",
+    text: "Buys and sells go through the Topblast swap router on a constant-product curve with virtual reserves. Launch protection applies from the first block.",
   },
   {
     title: "4. Graduate",
-    text: "Once reserves reach the threshold, the keeper simulates and submits graduation. The graduation adapter seeds a Uniswap v4 pool using the Topblast hook.",
+    text: "When reserves reach the threshold, a keeper submits graduation and the graduation adapter seeds a Uniswap v4 pool using the Topblast hook.",
   },
   {
     title: "5. Trade on Uniswap v4",
-    text: "The LP position NFT and any residual supply go to the dead address. The hook keeps creator and protocol fee accounting active on every v4 swap.",
+    text: "The LP NFT and any residual supply are sent to the dead address. The hook keeps fee accounting active after graduation.",
+  },
+  {
+    title: "6. Go multichain",
+    text: "For multichain tokens, after graduation the token is deployed on the second chain at the same contract address and the Topblast NTT bridge opens.",
   },
 ];
 
@@ -50,7 +54,7 @@ export function DocsOverview() {
         id="overview"
         index="01"
         title="Overview"
-        lead="Topblast is a fixed-supply token launchpad for Robinhood Chain. It turns a single transaction into a fairly priced market with liquidity that can never be withdrawn."
+        lead="Topblast is a fixed-supply token launchpad on Robinhood Chain and Elysium. It turns a single transaction into a fairly priced market with liquidity that can never be withdrawn."
       >
         <DocsCards items={pillars} />
       </DocsSection>
@@ -68,6 +72,19 @@ export function DocsOverview() {
             </li>
           ))}
         </ol>
+        <h3 className="docs-subheading">Curve parameters</h3>
+        <DocsTable
+          caption="Bonding curve parameters on Robinhood Chain and Elysium"
+          headers={["Parameter", "Robinhood Chain", "Elysium"]}
+          rows={[
+            ["Graduation threshold", "0.62 ETH", "18 HYPE"],
+            ["Virtual native reserve", "0.248 ETH", "7.2 HYPE"],
+            ["Total supply", "1,000,000,000", "1,000,000,000"],
+            ["Virtual token reserve", "1,000,000,000", "1,000,000,000"],
+            ["Uniswap v4 LP fee", "0%", "0%"],
+            ["Tick spacing", "60", "60"],
+          ]}
+        />
         {siteDeployments().map((deployment) => (
           <div key={deployment.key}>
             <h3 className="docs-subheading">Curve parameters on {deployment.networkName}</h3>

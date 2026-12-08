@@ -36,6 +36,10 @@ const terms = [
     text: "Digital assets are volatile, smart contracts may contain bugs, and blockchain transactions are irreversible. You use Topblast at your own risk.",
   },
   {
+    title: "Multichain bridge transfers",
+    text: "Bridge transfers between chains may be delayed, queued by rate limits, or paused for security. A completed bridge transfer cannot be reversed.",
+  },
+  {
     title: "No warranty",
     text: "The interface and contracts are provided as is and as available, without warranties of any kind, express or implied.",
   },
@@ -53,7 +57,7 @@ export function DocsTerms() {
   return (
     <DocsSection
       id="terms"
-      index="06"
+      index="08"
       title="Terms of use"
       lead="The rules for using the Topblast interface and contracts. Please read them carefully."
     >

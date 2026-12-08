@@ -3,8 +3,9 @@ import Link from "next/link";
 
 import { DocsContracts } from "../../components/docs/docs-contracts";
 import { DocsNav } from "../../components/docs/docs-nav";
+import { DocsTopblastNtt } from "../../components/docs/docs-ntt";
 import { DocsOverview } from "../../components/docs/docs-overview";
-import { DocsFees, DocsSecurity } from "../../components/docs/docs-security";
+import { DocsFees, DocsLaunchProtection, DocsSecurity } from "../../components/docs/docs-security";
 import { DocsTerms } from "../../components/docs/docs-terms";
 import { MotionController } from "../../components/motion/motion-controller";
 import { Coin3D } from "../../components/three/coin-3d";
@@ -48,6 +49,8 @@ export default function DocsPage() {
         <article className="docs-content" aria-labelledby="docs-title">
           <DocsOverview />
           <DocsFees />
+          <DocsTopblastNtt />
+          <DocsLaunchProtection />
           <DocsSecurity />
           <DocsContracts />
           <DocsTerms />

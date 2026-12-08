@@ -441,47 +441,6 @@ export function LaunchForm() {
             />
           </div>
         </FormField>
-        <FormField
-          label={`Initial dev buy (${network.nativeCurrency.symbol})`}
-          error={errors.initialBuy}
-          hint={
-            openingBuyWei > 0n
-              ? `Est. ~${Number(estimatedTokensOut).toLocaleString()} ${draft.symbol || "tokens"} (${estimatedPct.toFixed(2)}% of supply) · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol}`
-              : `Optional · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol} (1% supply cap per tx)`
-          }
-        >
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="0"
-            value={draft.initialBuy ?? ""}
-            onChange={(event) => updateField("initialBuy", event.target.value)}
-            onBlur={() => markTouched("initialBuy")}
-            aria-invalid={Boolean(errors.initialBuy)}
-          />
-          <div className="launch-buy-presets" role="group" aria-label="Initial dev buy presets">
-            {maxBuyLimit.presets.map((preset) => {
-              const current = (draft.initialBuy ?? "").trim() || "0";
-              const active = current === preset;
-              const isMax = preset === maxBuyLimit.label;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  className={active ? "preset-active" : undefined}
-                  onClick={() => {
-                    updateField("initialBuy", preset === "0" ? "" : preset);
-                    markTouched("initialBuy");
-                  }}
-                >
-                  {preset === "0"
-                    ? "No dev buy"
-                    : `${isMax ? "Max " : ""}${preset} ${network.nativeCurrency.symbol}`}
-                </button>
-              );
-            })}
-          </div>
-        </FormField>
         <div className="x-connection">
           <div>
             <strong>X verification</strong>
@@ -558,6 +517,49 @@ export function LaunchForm() {
             />
           ) : null}
         </dl>
+        <div className="launch-dev-buy">
+          <FormField
+            label={`Initial dev buy (${network.nativeCurrency.symbol})`}
+            error={errors.initialBuy}
+            hint={
+              openingBuyWei > 0n
+                ? `Est. ~${Number(estimatedTokensOut).toLocaleString()} ${draft.symbol || "tokens"} (${estimatedPct.toFixed(2)}% of supply) · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol}`
+                : `Optional · Max ${maxBuyLimit.label} ${network.nativeCurrency.symbol} (1% supply cap per tx)`
+            }
+          >
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="0"
+              value={draft.initialBuy ?? ""}
+              onChange={(event) => updateField("initialBuy", event.target.value)}
+              onBlur={() => markTouched("initialBuy")}
+              aria-invalid={Boolean(errors.initialBuy)}
+            />
+            <div className="launch-buy-presets" role="group" aria-label="Initial dev buy presets">
+              {maxBuyLimit.presets.map((preset) => {
+                const current = (draft.initialBuy ?? "").trim() || "0";
+                const active = current === preset;
+                const isMax = preset === maxBuyLimit.label;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={active ? "preset-active" : undefined}
+                    onClick={() => {
+                      updateField("initialBuy", preset === "0" ? "" : preset);
+                      markTouched("initialBuy");
+                    }}
+                  >
+                    {preset === "0"
+                      ? "No dev buy"
+                      : `${isMax ? "Max " : ""}${preset} ${network.nativeCurrency.symbol}`}
+                  </button>
+                );
+              })}
+            </div>
+          </FormField>
+        </div>
         {nttFactory !== null && peerChainName !== null ? (
           <label className="multichain-toggle">
             <input
