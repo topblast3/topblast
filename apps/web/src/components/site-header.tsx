@@ -60,14 +60,14 @@ function ApplicationHeader() {
   useLayoutEffect(() => {
     const computeVisible = () => {
       const width = headerRef.current?.clientWidth ?? 1280;
-      // Dynamically fit as many nav items as the available header width allows.
-      if (width >= 1560) setVisibleCount(9);
-      else if (width >= 1440) setVisibleCount(7);
-      else if (width >= 1320) setVisibleCount(6);
-      else if (width >= 1180) setVisibleCount(5);
-      else if (width >= 980) setVisibleCount(4);
-      else if (width >= 560) setVisibleCount(4);
-      else setVisibleCount(3);
+      // Dynamically fit as many nav items as the available header width allows without overflowing.
+      if (width >= 1720) setVisibleCount(9);
+      else if (width >= 1580) setVisibleCount(7);
+      else if (width >= 1460) setVisibleCount(6);
+      else if (width >= 1320) setVisibleCount(5);
+      else if (width >= 1140) setVisibleCount(4);
+      else if (width >= 960) setVisibleCount(3);
+      else setVisibleCount(2);
     };
     computeVisible();
     const observer = new ResizeObserver(computeVisible);
