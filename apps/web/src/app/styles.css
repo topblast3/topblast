@@ -4125,13 +4125,15 @@ a.token-card:hover {
 }
 .multichain-toggle {
   margin: 14px 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  color: var(--ink);
   background: var(--surface-2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   cursor: pointer;
+  transition: background 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 .multichain-toggle input {
   margin-top: 3px;
@@ -4141,9 +4143,28 @@ a.token-card:hover {
   display: grid;
   gap: 4px;
 }
+.multichain-toggle strong {
+  font-size: 0.94rem;
+}
 .multichain-toggle small {
   color: var(--ink-soft);
+  font-size: 0.86rem;
   line-height: 1.45;
+}
+.launch-review .multichain-toggle {
+  color: #fff;
+  background: rgb(255 255 255 / 6%);
+  box-shadow: inset 0 0 0 1px var(--night-line);
+}
+.launch-review .multichain-toggle:hover {
+  background: rgb(255 255 255 / 9%);
+}
+.launch-review .multichain-toggle:has(input:checked) {
+  background: rgb(254 71 1 / 12%);
+  box-shadow: inset 0 0 0 1px rgb(254 71 1 / 48%);
+}
+.launch-review .multichain-toggle small {
+  color: var(--night-soft);
 }
 .ntt-panel,
 .bridge-panel,
@@ -4271,4 +4292,134 @@ a.token-card:hover {
 }
 .bridge-status-inbound-queued {
   color: var(--warning);
+}
+
+/* Chain indicators & network switchers across Explore, Launch, Fees, Rewards */
+.token-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.token-chain-badges {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+.token-chain-badges .chain-icon {
+  display: block;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.token-chain-badges .chain-icon + .chain-icon {
+  margin-left: -5px;
+}
+.filter-folders {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.filter-folder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.network-switch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.network-switch-label {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.network-switch-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: 999px;
+}
+.network-pill {
+  min-height: 36px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+.network-pill:hover {
+  background: var(--surface-3);
+}
+.network-pill-active {
+  color: #fff;
+  background: var(--night);
+}
+.network-pill-active:hover {
+  background: var(--night);
+}
+.launch-network-switch {
+  margin-top: 14px;
+}
+.launch-review .network-switch-label {
+  color: var(--night-soft);
+}
+.launch-review .network-switch-pills {
+  background: rgb(255 255 255 / 8%);
+  box-shadow: inset 0 0 0 1px var(--night-line);
+}
+.launch-review .network-pill {
+  color: var(--night-soft);
+}
+.launch-review .network-pill:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+}
+.launch-review .network-pill-active {
+  color: var(--night);
+  background: #fff;
+}
+.launch-review .network-pill-active:hover {
+  background: #fff;
+}
+.multichain-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rewards-shell {
+  display: grid;
+  gap: 18px;
+}
+.rewards-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rewards-active-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }

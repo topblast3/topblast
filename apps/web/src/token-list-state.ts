@@ -2,6 +2,7 @@ import type { AsyncState } from "./async-state";
 import type { NttToken } from "./ntt-state";
 
 export interface TokenListItem {
+  readonly chainId: number;
   readonly address: `0x${string}`;
   readonly name: string;
   readonly symbol: string;

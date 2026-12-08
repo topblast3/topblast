@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { calculateFeeBreakdown } from "../fee-model";
+import { NetworkSwitchBar } from "./chain-badge";
 import { useNetwork } from "./network-provider";
 
 export function FeeCalculator() {
@@ -18,7 +19,10 @@ export function FeeCalculator() {
           <h2 id="fee-calculator-title">Fee flow per trade</h2>
           <p>Explore the immutable protocol split before launching or trading.</p>
         </div>
-        <span className="data-status">Illustrative · {native}</span>
+        <div className="panel-heading-actions">
+          <NetworkSwitchBar label="Network" />
+          <span className="data-status">Illustrative · {native}</span>
+        </div>
       </div>
       <div className="fee-calculator-grid">
         <div className="fee-controls">

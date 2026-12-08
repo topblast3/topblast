@@ -1,11 +1,27 @@
 "use client";
 
+import { ChainIcon, NetworkSwitchBar } from "./chain-badge";
 import { useNetwork } from "./network-provider";
 import { useWallet } from "./wallet-provider";
 
 export function CreatorRewardsDashboard() {
   const { network } = useNetwork();
   const { state, connect, switchNetwork } = useWallet();
+
+  return (
+    <div className="rewards-shell">
+      <div className="rewards-toolbar">
+        <NetworkSwitchBar label="Rewards network" />
+        <span className="data-status rewards-active-chain">
+          <ChainIcon chain={network.chain} size={15} />
+          <span>{network.name}</span>
+        </span>
+      </div>
+      {renderRewardsBody()}
+    </div>
+  );
+
+  function renderRewardsBody() {
 
   if (state.status === "loading" || state.status === "connecting") {
     return (
@@ -70,6 +86,7 @@ export function CreatorRewardsDashboard() {
       </div>
     </>
   );
+  }
 }
 
 function WalletMessage({

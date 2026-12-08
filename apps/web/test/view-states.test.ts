@@ -32,6 +32,7 @@ test("token list error preserves retry and request support information", () => {
 
 test("token list normalizes progress without mutating API data", () => {
   const item: TokenListItem = {
+    chainId: 4_663,
     address: "0x0000000000000000000000000000000000000001",
     name: "Example",
     symbol: "EXAMPLE",

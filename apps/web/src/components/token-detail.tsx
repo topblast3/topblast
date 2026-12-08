@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { failed, loading, type AsyncState } from "../async-state";
@@ -51,6 +52,12 @@ interface TokenApiResponse {
 
 export function TokenDetail({ address }: Readonly<{ address: string }>) {
   const { network } = useNetwork();
+  const searchParams = useSearchParams();
+  const queryChainParam = Number(searchParams.get("chainId"));
+  const requestedChainId =
+    Number.isInteger(queryChainParam) && networkByChainId(queryChainParam) !== null
+      ? queryChainParam
+      : network.chainId;
   const [state, setState] = useState<AsyncState<TokenDetailData>>({ status: "idle" });
   const [marketRefresh, setMarketRefresh] = useState(0);
 
@@ -65,15 +72,15 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
       // A background refresh keeps the page (and the trade panel) on screen.
       if (!background) setState(loading());
       try {
-        let response = await fetch(tokenEndpoint(address, network.chainId), {
+        let response = await fetch(tokenEndpoint(address, requestedChainId), {
           headers: { accept: "application/json" },
           signal: signal ?? null,
         });
         let payload = (await response.json()) as TokenApiResponse;
         // A multichain token is indexed on its home chain only; on the other chain, show it
         // from its home chain record so holders can still see it and bridge it back.
-        if (response.status === 404 && isNttChainId(network.chainId)) {
-          const home = await fetch(tokenEndpoint(address, otherNttChain(network.chainId)), {
+        if (response.status === 404 && isNttChainId(requestedChainId)) {
+          const home = await fetch(tokenEndpoint(address, otherNttChain(requestedChainId)), {
             headers: { accept: "application/json" },
             signal: signal ?? null,
           });
@@ -105,7 +112,7 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
         setState(failed("Topblast could not be reached. Check your connection and try again."));
       }
     },
-    [address, network.chainId],
+    [address, requestedChainId],
   );
 
   useEffect(() => {

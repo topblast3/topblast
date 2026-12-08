@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { tokenLogoSrc } from "../token-logo-state";
+import { TokenChainBadges } from "./chain-badge";
 
 /**
  * Token logo from its onchain metadata. The ticker initials are always drawn first,
@@ -13,14 +14,22 @@ export function TokenLogo({
   metadataUri,
   symbol,
   large = false,
-}: Readonly<{ metadataUri?: string | null | undefined; symbol: string; large?: boolean }>) {
+  chainId,
+  multichain = false,
+}: Readonly<{
+  metadataUri?: string | null | undefined;
+  symbol: string;
+  large?: boolean;
+  chainId?: number;
+  multichain?: boolean;
+}>) {
   const src = tokenLogoSrc(metadataUri);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const tryImage = src !== null && failedSrc !== src;
   const loaded = tryImage && loadedSrc === src;
 
-  return (
+  const avatar = (
     <span
       className={`token-avatar${large ? " token-avatar-large" : ""}${loaded ? " token-avatar-image" : ""}`}
       aria-hidden="true"
@@ -42,6 +51,14 @@ export function TokenLogo({
           onError={() => setFailedSrc(src)}
         />
       ) : null}
+    </span>
+  );
+
+  if (chainId === undefined) return avatar;
+  return (
+    <span className="token-avatar-wrap">
+      {avatar}
+      <TokenChainBadges chainId={chainId} multichain={multichain} />
     </span>
   );
 }

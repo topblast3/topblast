@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 
+import { availableNetworks, type WebNetwork } from "../network-state";
 import { nttFactoryAddress } from "../ntt-state";
-import { useNetwork } from "./network-provider";
+import { ChainIcon } from "./chain-badge";
 import {
   TokenDiscovery,
   type TokenChainFilter,
   type TokenDiscoveryFilters,
+  type TokenNetworkFilter,
   type TokenSort,
   type TokenStatusFilter,
 } from "./token-discovery";
@@ -20,7 +22,7 @@ const statuses: readonly { value: TokenStatusFilter; label: string }[] = [
 ];
 
 const chainFilters: readonly { value: TokenChainFilter; label: string }[] = [
-  { value: "all", label: "All tokens" },
+  { value: "all", label: "All types" },
   { value: "multichain", label: "Multichain" },
   { value: "single", label: "Single chain" },
 ];
@@ -31,24 +33,49 @@ const sorts: readonly { value: TokenSort; label: string }[] = [
   { value: "graduation", label: "About to graduate" },
 ];
 
-/** Explore filter bar wired to the token grid: status, sort order and search. */
+const networkFolders: readonly { value: TokenNetworkFilter; label: string; chain?: WebNetwork["chain"] }[] = [
+  { value: "all", label: "All chains" },
+  { value: "robinhood", label: "Robinhood", chain: "robinhood" },
+  { value: "elysium", label: "Elysium", chain: "elysium" },
+];
+
+/** Explore filter bar wired to the token grid: chain folders, status, sort order and search. */
 export function ExploreTokens({ limit }: Readonly<{ limit: number }>) {
-  const { network } = useNetwork();
   const [filters, setFilters] = useState<TokenDiscoveryFilters>({
+    network: "all",
     status: "all",
     sort: "trending",
     query: "",
     chains: "all",
   });
-  // The multichain filter appears where NTT Mode launches are live.
-  const multichainLive = nttFactoryAddress(network.chainId) !== null;
+  const multichainLive = availableNetworks().some((item) => nttFactoryAddress(item.chainId) !== null);
+  const activeNetwork = filters.network ?? "all";
+
   return (
     <>
       <div className="filter-bar" aria-label="Token filters">
-        <span>Network</span>
-        <button className="filter-active" type="button">
-          {network.name}
-        </button>
+        <div className="filter-folders" role="group" aria-label="Chain folder">
+          {networkFolders.map((folder) => {
+            const active = activeNetwork === folder.value;
+            return (
+              <button
+                key={folder.value}
+                type="button"
+                className={active ? "filter-active filter-folder-btn" : "filter-folder-btn"}
+                aria-pressed={active}
+                onClick={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    network: folder.value,
+                  }))
+                }
+              >
+                {folder.chain ? <ChainIcon chain={folder.chain} size={15} /> : null}
+                <span>{folder.label}</span>
+              </button>
+            );
+          })}
+        </div>
         <label>
           <span className="sr-only">Token status</span>
           <select

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../launch-form-state";
 import { buildLaunchTransaction } from "../launch-transaction";
 import { nttChainNames, nttFactoryAddress, otherNttChain, isNttChainId } from "../ntt-state";
+import { ChainIcon, NetworkSwitchBar } from "./chain-badge";
 import { useNetwork } from "./network-provider";
 import { TokenLogoField } from "./token-logo-field";
 import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
@@ -430,6 +431,9 @@ export function LaunchForm() {
 
       <aside className="launch-review" aria-label="Launch configuration">
         <p className="eyebrow">Launch configuration</p>
+        <div className="launch-network-switch">
+          <NetworkSwitchBar label="Launch on" onSelect={() => setSubmission({ kind: "idle" })} />
+        </div>
         <dl>
           <ReviewItem label="Supply" value="1,000,000,000 tokens" />
           <ReviewItem label="Creator fee" value="1%" />
@@ -456,7 +460,11 @@ export function LaunchForm() {
               }}
             />
             <span>
-              <strong>Multichain (Wormhole NTT)</strong>
+              <strong className="multichain-title">
+                <ChainIcon chain="robinhood" size={16} />
+                <ChainIcon chain="elysium" size={16} />
+                <span>Multichain (Wormhole NTT)</span>
+              </strong>
               <small>
                 Same contract address on {network.shortName} and {peerChainName}. Trades on the{" "}
                 {network.shortName} curve first; after graduation holders can bridge to{" "}

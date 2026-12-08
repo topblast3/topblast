@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { failed, loading, presentTokenList, type AsyncState, type TokenListItem } from "../index";
+import { availableNetworks, nativeSymbol, type NativeSymbol } from "../network-state";
 import { marketCapPoints, type ChartTrade } from "../token-chart-state";
 import { graduationProgress, type TokenDetail } from "../token-detail-state";
 import { formatEth, formatMarketCap, marketCapFromRaised } from "../token-market-state";
-import { useNetwork } from "./network-provider";
+import { isElysiumChainId } from "./chain-badge";
 import { CopyAddress } from "./copy-address";
 import { TokenLogo } from "./token-logo";
 import { useEthUsd } from "./use-eth-usd";
@@ -23,6 +24,7 @@ interface TokenApiResponse {
 }
 
 interface ListTrade extends ChartTrade {
+  readonly chainId: number;
   readonly token: `0x${string}`;
 }
 
@@ -39,15 +41,17 @@ export type TokenStatusFilter = "all" | TokenListItem["lifecycle"];
 export type TokenSort = "trending" | "newest" | "graduation";
 /** NTT Mode: every token, multichain (Robinhood + Elysium) only, or single-chain only. */
 export type TokenChainFilter = "all" | "multichain" | "single";
+export type TokenNetworkFilter = "all" | "robinhood" | "elysium";
 
 export interface TokenDiscoveryFilters {
+  readonly network?: TokenNetworkFilter;
   readonly status: TokenStatusFilter;
   readonly sort: TokenSort;
   readonly query: string;
   readonly chains?: TokenChainFilter;
 }
 
-const defaultFilters: TokenDiscoveryFilters = { status: "all", sort: "newest", query: "" };
+const defaultFilters: TokenDiscoveryFilters = { network: "all", status: "all", sort: "newest", query: "" };
 /** Trades read per card (sparkline, 24h volume, trending order). The API allows at most 100. */
 const recentTradeLimit = 100;
 const dayMs = 24 * 60 * 60 * 1_000;
@@ -56,7 +60,7 @@ export function TokenDiscovery({
   limit,
   filters = defaultFilters,
 }: Readonly<{ limit: number; filters?: TokenDiscoveryFilters }>) {
-  const { network } = useNetwork();
+  const networks = useMemo(() => availableNetworks(), []);
   const ethUsd = useEthUsd();
   const [state, setState] = useState<AsyncState<readonly TokenListItem[]>>({ status: "idle" });
   const [activity, setActivity] = useState<ReadonlyMap<string, TokenActivity> | null>(null);
@@ -64,32 +68,42 @@ export function TokenDiscovery({
     async (signal?: AbortSignal) => {
       setState(loading());
       try {
-        const response = await fetch(tokenEndpoint(limit, network.chainId), {
-          headers: { accept: "application/json" },
-          signal: signal ?? null,
-        });
-        const payload = (await response.json()) as TokenApiResponse;
-        if (!response.ok || !payload.ok || !payload.data) {
+        const responses = await Promise.all(
+          networks.map(async (net) => {
+            const response = await fetch(tokenEndpoint(limit, net.chainId), {
+              headers: { accept: "application/json" },
+              signal: signal ?? null,
+            });
+            const payload = (await response.json()) as TokenApiResponse;
+            return { response, payload };
+          }),
+        );
+        const successful = responses.filter(({ response, payload }) => response.ok && payload.ok && payload.data);
+        if (successful.length === 0) {
+          const first = responses[0];
           console.error("Topblast token discovery was rejected", {
-            message: payload.error?.message ?? "Tokens could not be loaded.",
-            requestId: payload.error?.requestId ?? response.headers.get("x-request-id"),
+            message: first?.payload.error?.message ?? "Tokens could not be loaded.",
+            requestId:
+              first?.payload.error?.requestId ?? first?.response.headers.get("x-request-id"),
           });
           setState(
-            failed(payload.error?.message ?? "Tokens could not be loaded. Please try again", {
-              retryable: payload.error?.retryable ?? true,
-              requestId: payload.error?.requestId ?? response.headers.get("x-request-id"),
+            failed(first?.payload.error?.message ?? "Tokens could not be loaded. Please try again", {
+              retryable: first?.payload.error?.retryable ?? true,
+              requestId:
+                first?.payload.error?.requestId ?? first?.response.headers.get("x-request-id") ?? null,
             }),
           );
           return;
         }
-        setState({ status: "success", data: payload.data.map(tokenListItem) });
+        const merged = mergeTokenLists(successful.flatMap(({ payload }) => payload.data ?? []));
+        setState({ status: "success", data: merged.map(tokenListItem) });
       } catch (error) {
         if (signal?.aborted) return;
         console.error("Topblast token discovery request failed", error);
         setState(failed("Topblast could not be reached. Check your connection and try again"));
       }
     },
-    [limit, network.chainId],
+    [limit, networks],
   );
 
   useEffect(() => {
@@ -98,27 +112,41 @@ export function TokenDiscovery({
     return () => controller.abort();
   }, [load]);
 
-  const tokenKeys = state.status === "success" ? state.data.map((item) => item.address).join(",") : "";
+  const tokenKeys =
+    state.status === "success"
+      ? state.data.map((item) => `${item.chainId}:${item.address}`).join(",")
+      : "";
   useEffect(() => {
     const controller = new AbortController();
     setActivity(null);
     if (!tokenKeys) return () => controller.abort();
     void (async () => {
-      const addresses = tokenKeys.split(",");
+      const entries = tokenKeys.split(",").map((entry) => {
+        const [chainPart, address] = entry.split(":");
+        return { chainId: Number(chainPart), address: address as `0x${string}` };
+      });
       const results = await Promise.all(
-        addresses.map(async (address) => {
+        entries.map(async ({ chainId, address }) => {
           try {
-            const response = await fetch(tradesEndpoint(network.chainId, address), {
+            const response = await fetch(tradesEndpoint(chainId, address), {
               headers: { accept: "application/json" },
               cache: "no-store",
               signal: controller.signal,
             });
             const payload = (await response.json()) as { ok?: boolean; data?: readonly ListTrade[] };
             if (!response.ok || !payload.ok || !payload.data) {
-              console.error("Topblast token trades were rejected", { token: address, status: response.status });
+              console.error("Topblast token trades were rejected", {
+                chainId,
+                token: address,
+                status: response.status,
+              });
               return [] as const;
             }
-            return payload.data.map((trade) => ({ ...trade, token: trade.token ?? (address as `0x${string}`) }));
+            return payload.data.map((trade) => ({
+              ...trade,
+              chainId,
+              token: trade.token ?? address,
+            }));
           } catch (error) {
             if (!controller.signal.aborted) console.error("Topblast token trades request failed", error);
             return [] as const;
@@ -129,7 +157,7 @@ export function TokenDiscovery({
       setActivity(groupActivity(results.flat()));
     })();
     return () => controller.abort();
-  }, [network.chainId, tokenKeys]);
+  }, [tokenKeys]);
 
   const view = presentTokenList(state);
   const items = view.kind === "content" ? applyFilters(view.items, filters, activity) : [];
@@ -141,11 +169,21 @@ export function TokenDiscovery({
   return (
     <div className="token-grid">
       {items.map((token) => {
-        const tokenActivity = activity?.get(token.address.toLowerCase());
+        const tokenActivity = activity?.get(activityKey(token.chainId, token.address));
+        const symbol = nativeSymbol(token.chainId);
         return (
-          <Link className="token-card" href={`/token/${token.address}`} key={token.address}>
+          <Link
+            className="token-card"
+            href={`/token/${token.address}?chainId=${token.chainId}`}
+            key={`${token.chainId}-${token.address}`}
+          >
             <div className="token-card-heading">
-              <TokenLogo metadataUri={token.metadataUri} symbol={token.symbol} />
+              <TokenLogo
+                metadataUri={token.metadataUri}
+                symbol={token.symbol}
+                chainId={token.chainId}
+                multichain={Boolean(token.ntt)}
+              />
               <div>
                 <h3>{token.name}</h3>
                 <p>
@@ -177,15 +215,15 @@ export function TokenDiscovery({
                   title={
                     token.marketCapWei === null || token.marketCapWei === undefined
                       ? undefined
-                      : formatEth(token.marketCapWei, network.nativeCurrency.symbol)
+                      : formatEth(token.marketCapWei, symbol)
                   }
                 >
                   {token.marketCapWei === null || token.marketCapWei === undefined
                     ? "—"
-                    : formatMarketCap(token.marketCapWei, ethUsd, network.nativeCurrency.symbol)}
+                    : formatMarketCap(token.marketCapWei, ethUsd, symbol)}
                 </dd>
               </div>
-              <VolumeStat activity={tokenActivity} loading={activity === null} />
+              <VolumeStat activity={tokenActivity} loading={activity === null} symbol={symbol} />
             </dl>
             <div className="progress-copy">
               <span>Graduation progress</span>
@@ -212,8 +250,8 @@ export function TokenDiscovery({
 function VolumeStat({
   activity,
   loading: isLoading,
-}: Readonly<{ activity: TokenActivity | undefined; loading: boolean }>) {
-  const native = useNetwork().network.nativeCurrency.symbol;
+  symbol,
+}: Readonly<{ activity: TokenActivity | undefined; loading: boolean; symbol: NativeSymbol }>) {
   if (isLoading) {
     return (
       <div>
@@ -226,7 +264,7 @@ function VolumeStat({
     return (
       <div>
         <dt>Volume 24h</dt>
-        <dd>{formatEth(0n, native)}</dd>
+        <dd>{formatEth(0n, symbol)}</dd>
       </div>
     );
   }
@@ -234,7 +272,7 @@ function VolumeStat({
     return (
       <div>
         <dt>Volume 24h</dt>
-        <dd title={`${activity.trades24h} trades in the last 24 hours`}>{formatEth(activity.volume24hWei, native)}</dd>
+        <dd title={`${activity.trades24h} trades in the last 24 hours`}>{formatEth(activity.volume24hWei, symbol)}</dd>
       </div>
     );
   }
@@ -243,7 +281,7 @@ function VolumeStat({
     <div>
       <dt>Volume · last active 24h</dt>
       <dd title={`No trades in the last 24 hours. Last trade ${lastTrade.toLocaleString()}`}>
-        {formatEth(activity.lastActiveVolumeWei, native)}
+        {formatEth(activity.lastActiveVolumeWei, symbol)}
       </dd>
     </div>
   );
@@ -290,11 +328,31 @@ function Sparkline({
   );
 }
 
+function activityKey(chainId: number, address: string): string {
+  return `${chainId}:${address.toLowerCase()}`;
+}
+
+function mergeTokenLists(tokens: readonly TokenDetail[]): readonly TokenDetail[] {
+  const byKey = new Map<string, TokenDetail>();
+  for (const token of tokens) {
+    const key = token.ntt ? token.address.toLowerCase() : activityKey(token.chainId, token.address);
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, token);
+      continue;
+    }
+    if (token.ntt && token.ntt.homeChainId === token.chainId) {
+      byKey.set(key, token);
+    }
+  }
+  return [...byKey.values()];
+}
+
 function groupActivity(trades: readonly ListTrade[]): ReadonlyMap<string, TokenActivity> {
   const byToken = new Map<string, ListTrade[]>();
   for (const trade of trades) {
     if (typeof trade.token !== "string") continue;
-    const key = trade.token.toLowerCase();
+    const key = activityKey(trade.chainId, trade.token);
     const list = byToken.get(key) ?? [];
     list.push(trade);
     byToken.set(key, list);
@@ -330,6 +388,8 @@ function applyFilters(
 ): readonly TokenListItem[] {
   const query = filters.query.trim().toLowerCase();
   const filtered = items.filter((item) => {
+    if (filters.network === "robinhood" && isElysiumChainId(item.chainId) && !item.ntt) return false;
+    if (filters.network === "elysium" && !isElysiumChainId(item.chainId) && !item.ntt) return false;
     if (filters.status !== "all" && item.lifecycle !== filters.status) return false;
     if (filters.chains === "multichain" && !item.ntt) return false;
     if (filters.chains === "single" && item.ntt) return false;
@@ -350,7 +410,7 @@ function applyFilters(
         left.index - right.index,
     );
   } else {
-    const score = (item: TokenListItem) => activity?.get(item.address.toLowerCase());
+    const score = (item: TokenListItem) => activity?.get(activityKey(item.chainId, item.address));
     ranked.sort((left, right) => {
       const a = score(left.item);
       const b = score(right.item);
@@ -364,6 +424,7 @@ function applyFilters(
 
 function tokenListItem(token: TokenDetail): TokenListItem {
   return {
+    chainId: token.chainId,
     address: token.address,
     name: token.name,
     symbol: token.symbol,
