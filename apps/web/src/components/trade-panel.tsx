@@ -177,10 +177,11 @@ export function TradePanel({
       await submitV4Trade(quoteState.quote, wallet.snapshot.account);
       return;
     }
+    const tradeRouter = token.ntt ? network.nttSwapRouterAddress : network.swapRouterAddress;
     if (
       quoteState.kind !== "content" ||
       wallet.status !== "connected" ||
-      network.swapRouterAddress === null ||
+      tradeRouter === null ||
       token.lifecycle !== "active"
     ) {
       setTransaction({ kind: "error", message: "This trade route is not executable." });
@@ -188,7 +189,7 @@ export function TradePanel({
     }
 
     const common = {
-      router: network.swapRouterAddress,
+      router: tradeRouter,
       token: token.address,
       recipient: wallet.snapshot.account,
       amountIn: BigInt(quoteState.quote.amountIn),
