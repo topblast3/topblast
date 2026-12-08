@@ -125,14 +125,25 @@ contract TopBlastNttTokenDeployer is ITopBlastTokenDeployer, Ownable2Step {
 
     /// @notice Address a launch salt resolves to; identical on every chain with this deployer.
     function predictTokenAddress(bytes32 salt) external view returns (address) {
-        return createX.computeCreate3Address(_guardedSalt(createXSalt(salt)));
+        return createX.computeCreate3Address(_guardedSalt(createXSalt(salt, block.chainid)));
     }
 
-    /// @notice The CreateX salt for a launch salt: this contract, no redeploy protection (so the
-    /// address is the same across chains), then the low 11 bytes of the launch salt.
+    function predictTokenAddress(bytes32 salt, uint256 homeChainId) external view returns (address) {
+        return createX.computeCreate3Address(_guardedSalt(createXSalt(salt, homeChainId)));
+    }
+
+    /// @notice The CreateX salt for a launch salt scoped to the current chain.
     function createXSalt(bytes32 salt) public view returns (bytes32) {
+        return createXSalt(salt, block.chainid);
+    }
+
+    /// @notice The CreateX salt for a launch salt and origin `homeChainId`: this contract,
+    /// no redeploy protection (so the spoke matches the home chain address), then 11 bytes of
+    /// `keccak256(abi.encode(salt, homeChainId))` so two home launches on different chains never collide.
+    function createXSalt(bytes32 salt, uint256 homeChainId) public view returns (bytes32) {
+        bytes32 scopedSalt = keccak256(abi.encode(salt, homeChainId));
         return bytes32(
-            abi.encodePacked(address(this), bytes1(0x00), bytes11(uint88(uint256(salt))))
+            abi.encodePacked(address(this), bytes1(0x00), bytes11(uint88(uint256(scopedSalt))))
         );
     }
 
@@ -163,7 +174,7 @@ contract TopBlastNttTokenDeployer is ITopBlastTokenDeployer, Ownable2Step {
         private
         returns (address token)
     {
-        token = createX.deployCreate3(createXSalt(salt), initCode);
+        token = createX.deployCreate3(createXSalt(salt, homeChainId), initCode);
         if (isNttToken[token]) revert AlreadyDeployed();
 
         isNttToken[token] = true;

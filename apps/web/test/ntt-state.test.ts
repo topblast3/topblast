@@ -116,6 +116,6 @@ test("Executor quotes are validated and NTT launches stay off without a factory"
   assert.throws(() => parseExecutorQuote({ signedQuote: "0xab" }));
   assert.throws(() => parseExecutorQuote(null));
   assert.equal(nttFactoryAddress(46_630), null);
-  assert.equal(nttFactoryAddress(4_663), "0x0b6CFeFe87CeF1FBd4D524d27B4D43136041DD13");
-  assert.equal(nttFactoryAddress(99_901), "0x032dEe404Db05c069b76Ce81f3B87D8e3feF5250");
+  assert.equal(nttFactoryAddress(4_663), "0xF31655d738705425493020A7C1960FC9139029FE");
+  assert.equal(nttFactoryAddress(99_901), "0xE04bb5B9421254D4636610618cb06fCa4E1B77e1");
 });

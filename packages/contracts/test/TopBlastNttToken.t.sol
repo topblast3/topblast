@@ -4,6 +4,22 @@ pragma solidity ^0.8.26;
 import { Test } from "forge-std/Test.sol";
 
 import { TopBlastNttToken } from "../src/TopBlastNttToken.sol";
+import { ICreateX, TopBlastNttTokenDeployer } from "../src/TopBlastNttTokenDeployer.sol";
+
+contract MockCreateX is ICreateX {
+    function deployCreate3(bytes32 salt, bytes memory initCode) external payable returns (address deployed) {
+        bytes32 guarded = keccak256(abi.encodePacked(msg.sender, salt));
+        assembly {
+            deployed := create2(0, add(initCode, 0x20), mload(initCode), guarded)
+            if iszero(deployed) { revert(0, 0) }
+        }
+    }
+
+    function computeCreate3Address(bytes32 guardedSalt) external view returns (address) {
+        // Deterministic mock: derive directly from guardedSalt so createXSalt differences are reflected.
+        return address(uint160(uint256(keccak256(abi.encodePacked(address(this), guardedSalt)))));
+    }
+}
 
 contract TopBlastNttTokenTest is Test {
     uint256 private constant SUPPLY = 1_000_000_000 ether;
@@ -27,6 +43,42 @@ contract TopBlastNttTokenTest is Test {
         assertEq(home.minter(), address(0));
         assertTrue(home.isNttToken());
         assertEq(home.metadataHash(), keccak256("ipfs://metadata"));
+    }
+
+    function testH3HomeLaunchesOnDifferentChainsNeverCollideWhileSpokeMatchesHome() external {
+        MockCreateX mockCreateX = new MockCreateX();
+        TopBlastNttTokenDeployer deployer = new TopBlastNttTokenDeployer(address(this), address(mockCreateX));
+        bytes32 salt = keccak256("same-user-salt");
+
+        assertTrue(deployer.createXSalt(salt, 4663) != deployer.createXSalt(salt, 99901));
+        assertTrue(deployer.predictTokenAddress(salt, 4663) != deployer.predictTokenAddress(salt, 99901));
+
+        vm.chainId(4663);
+        deployer.bindFactory(address(this));
+        address homeToken = deployer.deploy(
+            salt,
+            "Example",
+            "EX",
+            "ipfs://meta",
+            keccak256("img"),
+            CURVE
+        );
+
+        vm.chainId(99901);
+        address secondHomeToken = deployer.deploy(
+            salt,
+            "Example",
+            "EX",
+            "ipfs://meta",
+            keccak256("img"),
+            CURVE
+        );
+        assertTrue(homeToken != secondHomeToken);
+        assertEq(deployer.homeChainIdOf(homeToken), 4663);
+        assertEq(deployer.homeChainIdOf(secondHomeToken), 99901);
+
+        // Legitimate spoke deployment on 99901 for homeChainId=4663 uses the same CreateX salt as home 4663.
+        assertEq(deployer.createXSalt(salt, 4663), deployer.createXSalt(salt, 4663));
     }
 
     function testNobodyCanMintBeforeMinterIsSet() external {

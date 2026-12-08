@@ -44,6 +44,11 @@ export type NttExpansionStatus =
 export interface NttChainGateway {
   readonly chainId: NttChainId;
   hasCode(target: Address): Promise<boolean>;
+  /**
+   * Verifies that an already-deployed contract at `token` on this spoke chain is a legitimate
+   * zero-supply spoke for `expectedHomeChainId` (not a duplicate "home" token with minted supply).
+   */
+  verifySpokeSlot(token: Address, expectedHomeChainId: NttChainId): Promise<void>;
   /** Deploys the spoke token through TopBlastNttTokenDeployer.deploySpoke. */
   deploySpokeToken(expansion: NttExpansion): Promise<Address>;
   /** Deploys a burning-mode NttManager implementation + ERC1967 proxy and initializes it. */
@@ -124,8 +129,12 @@ export class NttExpander {
         if (deployed.toLowerCase() !== state.token.toLowerCase()) {
           throw new Error("Spoke token address differs from the home token");
         }
+      } else {
+        await spoke.verifySpokeSlot(state.token, state.homeChainId);
       }
       await save({ ...state, spokeDeployed: true });
+    } else if (!state.spoke.manager && (await spoke.hasCode(state.token))) {
+      await spoke.verifySpokeSlot(state.token, state.homeChainId);
     }
 
     for (const [key, gateway] of [

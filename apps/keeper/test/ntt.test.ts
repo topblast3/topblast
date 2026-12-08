@@ -39,6 +39,9 @@ class FakeGateway implements NttChainGateway {
   readonly calls: string[] = [];
   multisig = true;
   failOn: string | null = null;
+  hasTokenCode = false;
+  homeChainIdOf: NttChainId | null = null;
+  tokenSupply = 0n;
   #counter = 0;
 
   constructor(readonly chainId: NttChainId) {}
@@ -54,7 +57,18 @@ class FakeGateway implements NttChainGateway {
   }
 
   async hasCode() {
-    return false;
+    return this.hasTokenCode;
+  }
+  async verifySpokeSlot(_token: Address, expectedHomeChainId: NttChainId) {
+    this.#record("verifySpokeSlot");
+    if (this.homeChainIdOf !== expectedHomeChainId) {
+      throw new Error(
+        `Refusing to wire spoke token: homeChainIdOf=${this.homeChainIdOf}, expected ${expectedHomeChainId}`,
+      );
+    }
+    if (this.tokenSupply !== 0n) {
+      throw new Error(`Refusing to wire spoke token: pre-existing non-zero totalSupply=${this.tokenSupply}`);
+    }
   }
   async deploySpokeToken() {
     this.#record("deploySpokeToken");
@@ -243,4 +257,34 @@ test("monitor pauses both managers only when the anomaly is confirmed", async ()
   const always = { ...gateway, totalSupply: async () => TOTAL_SUPPLY };
   assert.equal((await monitorToken(always, token)).kind, "anomaly");
   assert.deepEqual(paused.sort(), ["home", "spoke"]);
+});
+
+test("H3: rejects wiring when a duplicate home token already exists at the spoke address", async () => {
+  const { home, spoke, expander } = setup();
+  spoke.hasTokenCode = true;
+  spoke.homeChainIdOf = spoke.chainId;
+  spoke.tokenSupply = TOTAL_SUPPLY;
+
+  await assert.rejects(
+    expander.run(expansion()),
+    /Refusing to wire spoke token: homeChainIdOf=99901, expected 4663/,
+  );
+  assert.deepEqual(spoke.calls, ["verifySpokeSlot"]);
+  assert.ok(!spoke.calls.includes("deployManager"));
+  assert.ok(!spoke.calls.includes("setMinter"));
+  assert.ok(!spoke.calls.includes("unpause"));
+  assert.ok(!home.calls.includes("unpause"));
+});
+
+test("H3: allows resuming when spoke token is a legitimate zero-supply spoke deployment", async () => {
+  const { spoke, expander } = setup();
+  spoke.hasTokenCode = true;
+  spoke.homeChainIdOf = 4_663;
+  spoke.tokenSupply = 0n;
+
+  assert.equal(await expander.run(expansion()), "completed");
+  assert.equal(spoke.calls[0], "verifySpokeSlot");
+  assert.ok(!spoke.calls.includes("deploySpokeToken"));
+  assert.ok(spoke.calls.includes("deployManager"));
+  assert.ok(spoke.calls.includes("unpause"));
 });

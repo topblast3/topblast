@@ -59,8 +59,8 @@ export const webNetworks = {
     graduationThreshold: "0.62 ETH",
     factoryAddress: "0xE43f97E0BDf8ff40B36e1196838E09eF80d32dE8",
     swapRouterAddress: "0xd6dA9753934c287499b9d9a034dE93412c4955D1",
-    nttFactoryAddress: "0x0b6CFeFe87CeF1FBd4D524d27B4D43136041DD13",
-    nttSwapRouterAddress: "0xdffA2758410eC692cb07aFDC0487567d8a542787",
+    nttFactoryAddress: "0xF31655d738705425493020A7C1960FC9139029FE",
+    nttSwapRouterAddress: "0x57006B3A80738aCE6b5860Ea91e4055f79c1f758",
   },
   "elysium-testnet": {
     key: "elysium-testnet",
@@ -91,8 +91,8 @@ export const webNetworks = {
     graduationThreshold: "18 HYPE",
     factoryAddress: "0xB699ca9D4125CB35715Ba15199bE17131B09a564",
     swapRouterAddress: "0xE49b9c6B8aAe69B017550C688310783168D2b48A",
-    nttFactoryAddress: "0x032dEe404Db05c069b76Ce81f3B87D8e3feF5250",
-    nttSwapRouterAddress: "0xA814ACC55d4814c15899667776D99019F62E49A1",
+    nttFactoryAddress: "0xE04bb5B9421254D4636610618cb06fCa4E1B77e1",
+    nttSwapRouterAddress: "0x32490Cb9f74edB98B4EE2E112cB41d6604F0472F",
   },
 } as const satisfies Record<WebNetworkKey, WebNetwork>;
 

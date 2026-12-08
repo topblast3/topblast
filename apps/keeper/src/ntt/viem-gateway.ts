@@ -18,8 +18,11 @@ const MODE_BURNING = 1;
 const tokenDeployerAbi = parseAbi([
   "function deploySpoke(bytes32 salt, string name, string symbol, string metadataURI, bytes32 imageHash, uint256 homeChainId) returns (address)",
   "function setMinter(address token, address nttManager)",
+  "function homeChainIdOf(address token) view returns (uint256)",
   "function predictTokenAddress(bytes32 salt) view returns (address)",
+  "function predictTokenAddress(bytes32 salt, uint256 homeChainId) view returns (address)",
 ]);
+const erc20SupplyAbi = parseAbi(["function totalSupply() view returns (uint256)"]);
 const managerAbi = parseAbi([
   "function initialize() payable",
   "function setTransceiver(address transceiver)",
@@ -87,13 +90,50 @@ export class ViemNttGateway implements NttChainGateway {
     return code !== undefined && code !== "0x";
   }
 
+  async verifySpokeSlot(token: Address, expectedHomeChainId: NttChainId): Promise<void> {
+    const [recordedHomeChainId, totalSupply] = await Promise.all([
+      this.#options.publicClient.readContract({
+        address: this.#options.tokenDeployer,
+        abi: tokenDeployerAbi,
+        functionName: "homeChainIdOf",
+        args: [token],
+      }),
+      this.#options.publicClient.readContract({
+        address: token,
+        abi: erc20SupplyAbi,
+        functionName: "totalSupply",
+      }),
+    ]);
+
+    if (recordedHomeChainId !== BigInt(expectedHomeChainId)) {
+      throw new Error(
+        `Refusing to wire spoke token ${token} on chain ${this.chainId}: homeChainIdOf=${recordedHomeChainId}, expected ${expectedHomeChainId}`,
+      );
+    }
+    if (totalSupply !== 0n) {
+      throw new Error(
+        `Refusing to wire spoke token ${token} on chain ${this.chainId}: pre-existing non-zero totalSupply=${totalSupply}`,
+      );
+    }
+  }
+
   async deploySpokeToken(expansion: NttExpansion): Promise<Address> {
-    const predicted = await this.#options.publicClient.readContract({
-      address: this.#options.tokenDeployer,
-      abi: tokenDeployerAbi,
-      functionName: "predictTokenAddress",
-      args: [expansion.salt],
-    });
+    let predicted: Address;
+    try {
+      predicted = await this.#options.publicClient.readContract({
+        address: this.#options.tokenDeployer,
+        abi: tokenDeployerAbi,
+        functionName: "predictTokenAddress",
+        args: [expansion.salt, BigInt(expansion.homeChainId)],
+      });
+    } catch {
+      predicted = await this.#options.publicClient.readContract({
+        address: this.#options.tokenDeployer,
+        abi: tokenDeployerAbi,
+        functionName: "predictTokenAddress",
+        args: [expansion.salt],
+      });
+    }
     await this.#call(
       this.#options.tokenDeployer,
       encodeFunctionData({
