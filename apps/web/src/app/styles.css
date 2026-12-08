@@ -1847,7 +1847,7 @@ a.token-card:hover {
   line-height: 0.95;
   letter-spacing: -0.06em;
 }
-.token-title-row > span:not(.lifecycle) {
+.token-title-row > :where(span:not(.lifecycle)) {
   color: var(--ink-soft);
   font-size: 1rem;
 }
@@ -1887,7 +1887,7 @@ a.token-card:hover {
 .identity-badge {
   gap: 6px;
 }
-.protection-active {
+.security-badge.protection-active {
   color: #fff;
   background: var(--accent);
   font-variant-numeric: tabular-nums;

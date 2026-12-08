@@ -273,25 +273,34 @@ export function LaunchForm() {
       hash = submitted;
       setSubmission({ kind: "confirming", hash: submitted });
       await wallet.waitForTransaction(submitted);
+      const launchedToken = await extractLaunchedTokenFromReceipt(
+        network.rpcUrl,
+        submitted,
+        launchFactory,
+      );
       setSubmission({ kind: "indexing", hash: submitted });
       showTransactionResult({
         status: "success",
         title: `$${draft.symbol} launched`,
         hash: submitted,
         message: "Launch confirmed onchain. Adding the token to Explore…",
+        action: launchedToken
+          ? { label: "Done", href: `/token/${launchedToken}?chainId=${network.chainId}` }
+          : undefined,
       });
-      const token = await waitForIndexedToken(submitted, network.chainId);
+      const indexedToken = await waitForIndexedToken(submitted, network.chainId);
+      const resolvedToken = indexedToken ?? launchedToken;
       setSubmission(
-        token
-          ? { kind: "indexed", hash: submitted, token }
+        resolvedToken
+          ? { kind: "indexed", hash: submitted, token: resolvedToken }
           : { kind: "submitted", hash: submitted },
       );
       updateTransactionResult(
         submitted,
-        token
+        resolvedToken
           ? {
               message: "Launch confirmed onchain and the token is live in Explore.",
-              action: { label: "Open token", href: `/token/${token}` },
+              action: { label: "Done", href: `/token/${resolvedToken}?chainId=${network.chainId}` },
             }
           : {
               message: "Launch confirmed onchain. Indexing is taking longer than expected.",
@@ -674,6 +683,41 @@ async function uploadMetadata(draft: LaunchDraft, session: string) {
 
 function apiUrl(): string {
   return process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
+}
+
+async function extractLaunchedTokenFromReceipt(
+  rpcUrl: string,
+  hash: `0x${string}`,
+  factoryAddress: string,
+): Promise<`0x${string}` | null> {
+  try {
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "eth_getTransactionReceipt",
+        params: [hash],
+      }),
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      result?: { logs?: { address?: string; topics?: string[] }[] } | null;
+    };
+    const logs = payload.result?.logs ?? [];
+    const target = factoryAddress.toLowerCase();
+    for (const log of logs) {
+      if (log.address?.toLowerCase() !== target) continue;
+      const tokenTopic = log.topics?.[1];
+      if (log.topics && log.topics.length >= 4 && tokenTopic && /^0x[0-9a-fA-F]{64}$/.test(tokenTopic)) {
+        return `0x${tokenTopic.slice(-40)}` as `0x${string}`;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 async function waitForIndexedToken(

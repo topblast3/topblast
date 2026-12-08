@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPublicClient, encodeFunctionData, http, parseAbi } from "viem";
 
 import { failed, loading, type AsyncState } from "../async-state";
@@ -62,9 +62,14 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
       : network.chainId;
   const [state, setState] = useState<AsyncState<TokenDetailData>>({ status: "idle" });
   const [marketRefresh, setMarketRefresh] = useState(0);
+  const retryTimerRef = useRef<number | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal, background = false) => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
       if (!isAddress(address)) {
         console.error("Topblast token detail rejected an invalid address", { address });
         setState(failed("This token address is not valid.", { retryable: false }));
@@ -91,6 +96,15 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
             response = home;
             payload = homePayload;
           }
+        }
+        if (response.status === 404) {
+          if (background || signal?.aborted) return;
+          // Token may still be waiting for block confirmation or the indexer; keep loading and poll.
+          setState(loading());
+          retryTimerRef.current = window.setTimeout(() => {
+            if (!signal?.aborted) void load(signal, false);
+          }, 1_500);
+          return;
         }
         if (!response.ok || !payload.ok || !payload.data) {
           if (background) return;
@@ -120,7 +134,13 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
   }, [load]);
 
   const refreshAfterTrade = useCallback(() => {
