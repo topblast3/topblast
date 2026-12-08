@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { hasLaunchDraftErrors, type LaunchDraft, validateLaunchDraft } from "../launch-form-state";
 import { buildLaunchTransaction } from "../launch-transaction";
+import { nttChainNames, nttFactoryAddress, otherNttChain, isNttChainId } from "../ntt-state";
 import { useNetwork } from "./network-provider";
 import { TokenLogoField } from "./token-logo-field";
 import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
@@ -62,6 +63,14 @@ export function LaunchForm() {
   const [submission, setSubmission] = useState<SubmissionState>({ kind: "idle" });
   const [xConnection, setXConnection] = useState<XConnection>({ kind: "disconnected" });
   const [attestation, setAttestation] = useState<AttestationState>({ kind: "idle" });
+  // NTT Mode: launches through the multichain factory, where one is deployed on this chain.
+  const nttFactory = nttFactoryAddress(network.chainId);
+  const [multichain, setMultichain] = useState(false);
+  const launchMultichain = multichain && nttFactory !== null;
+  const launchFactory = launchMultichain ? nttFactory : network.factoryAddress;
+  const peerChainName = isNttChainId(network.chainId)
+    ? nttChainNames[otherNttChain(network.chainId)]
+    : null;
   const validationErrors = validateLaunchDraft(draft);
   const errors = visibleErrors(validationErrors, touched, wasReviewed);
   const isValid = !hasLaunchDraftErrors(validationErrors);
@@ -196,7 +205,7 @@ export function LaunchForm() {
     setWasReviewed(true);
     setTouched(allFieldsTouched);
     if (!isValid) return;
-    if (network.factoryAddress === null) {
+    if (launchFactory === null) {
       setSubmission({ kind: "error", message: "Mainnet launch is not enabled yet." });
       return;
     }
@@ -224,7 +233,7 @@ export function LaunchForm() {
       const data = buildLaunchTransaction(draft, wallet.state.snapshot.account, metadata);
       const submitted = await wallet.sendTransaction({
         from: wallet.state.snapshot.account,
-        to: network.factoryAddress,
+        to: launchFactory,
         data,
         value: "0x0",
       });
@@ -427,7 +436,35 @@ export function LaunchForm() {
           <ReviewItem label="Graduation" value={`${network.graduationThreshold} curve reserve`} />
           <ReviewItem label="Post-graduation LP" value="Permanently burned" />
           <ReviewItem label="V4 LP fee" value="0%" />
+          {nttFactory !== null && peerChainName !== null ? (
+            <ReviewItem
+              label="Chains"
+              value={
+                launchMultichain ? `${network.shortName} + ${peerChainName}` : network.shortName
+              }
+            />
+          ) : null}
         </dl>
+        {nttFactory !== null && peerChainName !== null ? (
+          <label className="multichain-toggle">
+            <input
+              type="checkbox"
+              checked={multichain}
+              onChange={(event) => {
+                setMultichain(event.target.checked);
+                setSubmission({ kind: "idle" });
+              }}
+            />
+            <span>
+              <strong>Multichain (Wormhole NTT)</strong>
+              <small>
+                Same contract address on {network.shortName} and {peerChainName}. Trades on the{" "}
+                {network.shortName} curve first; after graduation holders can bridge to{" "}
+                {peerChainName} by burn and mint, so supply stays 1,000,000,000.
+              </small>
+            </span>
+          </label>
+        ) : null}
         <div className="notice-panel">
           <strong>
             {network.factoryAddress ? `${network.name} factory is live` : `${network.name} is locked`}

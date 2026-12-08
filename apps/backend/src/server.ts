@@ -38,6 +38,8 @@ const database = {
 };
 const services = createRobinhoodBackendServices({
   database,
+  // NTT Mode needs migration 0006 applied before it is switched on.
+  nttModeEnabled: process.env.TOPBLAST_NTT_MODE_ENABLED?.trim() === "true",
   contractReader: rpcClient,
   contractReaders: additionalRpcClients,
   healthProbes: [
@@ -58,6 +60,7 @@ const services = createRobinhoodBackendServices({
           quoter: chain.quoter,
         },
         hook: chain.hook,
+        nttHook: chain.nttHook,
         lpFee: chain.lpFee,
         tickSpacing: chain.tickSpacing,
         postGraduationExecutable: chain.postGraduationExecutable,
@@ -243,6 +246,10 @@ function chainConfiguration(chainId: number, suffix: string) {
     chainId,
     rpcUrl: requiredEnvironment(`TOPBLAST_RPC_URL${suffix}`),
     hook: addressEnvironment(`TOPBLAST_HOOK_ADDRESS${suffix}`),
+    // NTT Mode: the NTT launch stack's own hook; NTT tokens graduate into its pools.
+    nttHook: optionalEnvironment(`TOPBLAST_NTT_HOOK_ADDRESS${suffix}`)
+      ? addressEnvironment(`TOPBLAST_NTT_HOOK_ADDRESS${suffix}`)
+      : null,
     poolManager: addressEnvironment(`TOPBLAST_V4_POOL_MANAGER${suffix}`),
     positionManager: addressEnvironment(`TOPBLAST_V4_POSITION_MANAGER${suffix}`),
     // Optional: Elysium Testnet has no official Universal Router. Without one,

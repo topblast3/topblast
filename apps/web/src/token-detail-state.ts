@@ -1,4 +1,5 @@
 import type { AsyncState } from "./async-state";
+import type { NttToken } from "./ntt-state";
 import { subscriptUnits } from "./number-format";
 
 export interface TokenDetail {
@@ -14,6 +15,8 @@ export interface TokenDetail {
   readonly graduationThreshold: string;
   readonly graduationStartedAt: string | null;
   readonly launchTransactionHash: `0x${string}`;
+  /** NTT Mode (multichain) state; absent or null for a single-chain token. */
+  readonly ntt?: NttToken | null;
 }
 
 export type TokenDetailView =

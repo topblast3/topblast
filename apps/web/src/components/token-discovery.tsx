@@ -37,11 +37,14 @@ interface TokenActivity {
 
 export type TokenStatusFilter = "all" | TokenListItem["lifecycle"];
 export type TokenSort = "trending" | "newest" | "graduation";
+/** NTT Mode: every token, multichain (Robinhood + Elysium) only, or single-chain only. */
+export type TokenChainFilter = "all" | "multichain" | "single";
 
 export interface TokenDiscoveryFilters {
   readonly status: TokenStatusFilter;
   readonly sort: TokenSort;
   readonly query: string;
+  readonly chains?: TokenChainFilter;
 }
 
 const defaultFilters: TokenDiscoveryFilters = { status: "all", sort: "newest", query: "" };
@@ -145,7 +148,14 @@ export function TokenDiscovery({
               <TokenLogo metadataUri={token.metadataUri} symbol={token.symbol} />
               <div>
                 <h3>{token.name}</h3>
-                <p>${token.symbol}</p>
+                <p>
+                  ${token.symbol}
+                  {token.ntt ? (
+                    <span className="multichain-badge" title="Same contract address on Robinhood and Elysium">
+                      Multichain
+                    </span>
+                  ) : null}
+                </p>
               </div>
               <span className={`lifecycle lifecycle-${token.lifecycle}`}>
                 {label(token.lifecycle)}
@@ -321,6 +331,8 @@ function applyFilters(
   const query = filters.query.trim().toLowerCase();
   const filtered = items.filter((item) => {
     if (filters.status !== "all" && item.lifecycle !== filters.status) return false;
+    if (filters.chains === "multichain" && !item.ntt) return false;
+    if (filters.chains === "single" && item.ntt) return false;
     if (!query) return true;
     return (
       item.name.toLowerCase().includes(query) ||
@@ -359,6 +371,7 @@ function tokenListItem(token: TokenDetail): TokenListItem {
     lifecycle: token.lifecycle,
     graduationProgressPercent: graduationProgress(token),
     marketCapWei: marketCapFromRaised(token.chainId, token.nativeRaised),
+    ntt: token.ntt ?? null,
   };
 }
 

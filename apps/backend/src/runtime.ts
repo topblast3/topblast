@@ -1,6 +1,7 @@
 import { HealthService, type HealthProbe } from "./health-service.js";
 import { IdentityService } from "./identity-service.js";
 import { MarketService } from "./market-service.js";
+import { NttTransferService, PostgresNttTransferRepository } from "./ntt-transfer-service.js";
 import { PostgresIdentityRepository, type QueryClient } from "./postgres-identity-repository.js";
 import { PostgresMarketRepository } from "./postgres-market-repository.js";
 import {
@@ -25,10 +26,13 @@ export interface BackendRuntimeDependencies {
   readonly quoteSimulator: QuoteSimulator;
   readonly routeRepository: RouteRepository;
   readonly now?: () => Date;
+  /** TOPBLAST_NTT_MODE_ENABLED: NTT Mode fields and bridge transfers (needs migration 0006). */
+  readonly nttModeEnabled?: boolean;
 }
 
 export function createBackendServices(dependencies: BackendRuntimeDependencies): BackendServices {
-  const tokens = new PostgresTokenRepository(dependencies.database);
+  const nttModeEnabled = dependencies.nttModeEnabled === true;
+  const tokens = new PostgresTokenRepository(dependencies.database, nttModeEnabled);
   const identityRepository = new PostgresIdentityRepository(dependencies.database);
   const identities = dependencies.now
     ? new IdentityService(identityRepository, dependencies.now)
@@ -42,6 +46,9 @@ export function createBackendServices(dependencies: BackendRuntimeDependencies):
     tokens: new TokenService(tokens),
     tokenSecurity: new TokenSecurityService(
       new PostgresTokenSecurityRepository(dependencies.database),
+    ),
+    nttTransfers: new NttTransferService(
+      nttModeEnabled ? new PostgresNttTransferRepository(dependencies.database) : null,
     ),
   };
 }
@@ -70,7 +77,11 @@ class ChainQuoteSimulator implements QuoteSimulator {
 export function createRobinhoodBackendServices(
   dependencies: RobinhoodBackendRuntimeDependencies,
 ): BackendServices {
-  const routes = new PostgresRouteRepository(dependencies.database, dependencies.routeNetworks);
+  const routes = new PostgresRouteRepository(
+    dependencies.database,
+    dependencies.routeNetworks,
+    dependencies.nttModeEnabled === true,
+  );
   return createBackendServices({
     database: dependencies.database,
     healthProbes: dependencies.healthProbes,
@@ -85,5 +96,6 @@ export function createRobinhoodBackendServices(
     ),
     routeRepository: routes,
     ...(dependencies.now ? { now: dependencies.now } : {}),
+    ...(dependencies.nttModeEnabled ? { nttModeEnabled: true } : {}),
   });
 }

@@ -11,11 +11,14 @@ import type { RouteRepository } from "./route-service.js";
 interface RouteRow {
   readonly curve_address: string;
   readonly lifecycle_status: string;
+  readonly ntt_mode?: boolean;
 }
 
 export interface RouteNetworkConfiguration {
   readonly v4: V4InfrastructureAddresses;
   readonly hook: Address;
+  /** Hook of the NTT launch stack (TOPBLAST_NTT_HOOK_ADDRESS): NTT tokens graduate into its pools. */
+  readonly nttHook?: Address | null;
   /** LP fee and tick spacing the graduation adapter seeds pools with. */
   readonly lpFee: number;
   readonly tickSpacing: number;
@@ -34,11 +37,13 @@ export class PostgresRouteRepository implements RouteRepository {
   constructor(
     private readonly database: QueryClient,
     private readonly networks: RouteNetworkConfigurations,
+    /** NTT Mode is on and migration 0006 (tokens.ntt_mode) is applied. */
+    private readonly nttMode = false,
   ) {}
 
   async resolve(chainId: number, token: Address): Promise<TokenRoute | null> {
     const rows = await this.database.query<RouteRow>(
-      `select curve_address, lifecycle_status
+      `select curve_address, lifecycle_status${this.nttMode ? ", ntt_mode" : ""}
        from tokens
        where chain_id = $1 and lower(token_address) = lower($2)
        limit 1`,
@@ -59,6 +64,8 @@ export class PostgresRouteRepository implements RouteRepository {
     const network = supportedChainId(chainId) ? this.networks[chainId] : undefined;
     if (!network) return null;
 
+    const hook = row.ntt_mode === true && network.nttHook ? network.nttHook : network.hook;
+    if (row.ntt_mode === true && !network.nttHook) return null;
     const unavailableReason = routeUnavailableReason(
       row.lifecycle_status,
       network.postGraduationExecutable && isConfigured(network.v4.universalRouter) &&
@@ -72,10 +79,10 @@ export class PostgresRouteRepository implements RouteRepository {
       universalRouter: network.v4.universalRouter,
       permit2: network.v4.permit2,
       quoter: network.v4.quoter,
-      hook: network.hook,
+      hook,
       poolKey: topblastPoolKey({
         token,
-        hook: network.hook,
+        hook,
         fee: network.lpFee,
         tickSpacing: network.tickSpacing,
       }),

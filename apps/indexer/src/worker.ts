@@ -9,6 +9,16 @@ import { indexCurveLog, tryDecode, type RpcLog, type WorkerContext } from "./wor
 import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
 import {
+  extractNttManagers,
+  indexNttDeployerLog,
+  indexNttManagerLogs,
+  isNttChain,
+  knownNttManagers,
+  markNttGraduations,
+  refreshNttSupply,
+  type NttIndexConfiguration,
+} from "./worker-ntt.js";
+import {
   graduatedPools,
   indexV4SwapLog,
   v4SwapEvent,
@@ -50,6 +60,8 @@ const identityRegistry = environment.TOPBLAST_IDENTITY_REGISTRY_ADDRESS?.trim()
 // Optional: with the hook and PoolManager configured, swaps of graduated Topblast pools
 // (PoolManager Swap events filtered by pool ID) are indexed as trades.
 const v4Index = v4Configuration();
+// Optional, mainnet only: NTT Mode launches, graduations and bridge transfers (migration 0006).
+const nttIndex = nttConfiguration();
 const pool = new pg.Pool({
   connectionString: required("DATABASE_URL"),
   max: Number(environment.INDEXER_DATABASE_POOL_MAX || "5"),
@@ -141,15 +153,20 @@ async function nextBlock(): Promise<bigint> {
 }
 
 async function indexRange(fromBlock: bigint, toBlock: bigint) {
-  const [launchLogs, finalBlock, identityLogs] = await Promise.all([
-    rpc.getLogs({ address: factory, fromBlock, toBlock }),
+  const factories = nttIndex === null ? factory : [factory, nttIndex.factory];
+  const [launchLogs, finalBlock, identityLogs, nttDeployerLogs] = await Promise.all([
+    rpc.getLogs({ address: factories, fromBlock, toBlock }),
     rpc.getBlock({ blockNumber: toBlock }),
     identityRegistry === null
       ? Promise.resolve([])
       : rpc.getLogs({ address: identityRegistry, fromBlock, toBlock }),
+    nttIndex === null
+      ? Promise.resolve([])
+      : rpc.getLogs({ address: nttIndex.tokenDeployer, fromBlock, toBlock }),
   ]);
   const curveLogs = await fetchCurveLogs(launchLogs, fromBlock, toBlock);
   const v4 = await fetchV4SwapLogs(curveLogs, fromBlock, toBlock);
+  const nttManagerLogs = await fetchNttManagerLogs(nttDeployerLogs, fromBlock, toBlock);
   const client = await pool.connect();
 
   try {
@@ -158,6 +175,16 @@ async function indexRange(fromBlock: bigint, toBlock: bigint) {
     for (const log of curveLogs) await indexCurveLog(client, log, workerContext);
     for (const log of identityLogs) await indexIdentityLog(client, log, workerContext);
     for (const log of v4.logs) await indexV4SwapLog(client, log, v4.pools, v4WorkerContext);
+    if (nttIndex !== null) {
+      const touched: Address[] = [];
+      for (const log of nttDeployerLogs) {
+        const token = await indexNttDeployerLog(client, log, workerContext);
+        if (token) touched.push(token);
+      }
+      await markNttGraduations(client, curveLogs, chainId);
+      touched.push(...(await indexNttManagerLogs(client, nttManagerLogs, v4WorkerContext)));
+      await refreshNttSupply(client, touched, toBlock, workerContext);
+    }
     await persistBlockCheckpoint(client, toBlock, finalBlock);
     await client.query("commit");
   } catch (error) {
@@ -204,6 +231,18 @@ async function fetchV4SwapLogs(curveLogs: readonly RpcLog[], fromBlock: bigint, 
     logs.push(...(found as unknown as RpcLog[]));
   }
   return { logs, pools: new Map(pools.map((item) => [item.poolId.toLowerCase(), item])) };
+}
+
+async function fetchNttManagerLogs(
+  deployerLogs: readonly RpcLog[],
+  fromBlock: bigint,
+  toBlock: bigint,
+): Promise<RpcLog[]> {
+  if (nttIndex === null) return [];
+  const managers = new Set(await knownNttManagers(pool, chainId));
+  for (const manager of extractNttManagers(deployerLogs)) managers.add(manager);
+  if (managers.size === 0) return [];
+  return (await rpc.getLogs({ address: [...managers], fromBlock, toBlock })) as unknown as RpcLog[];
 }
 
 async function persistBlockCheckpoint(
@@ -286,6 +325,9 @@ function chainScopedEnvironment(
     "TOPBLAST_V4_POOL_MANAGER",
     "TOPBLAST_V4_LP_FEE",
     "TOPBLAST_V4_TICK_SPACING",
+    "TOPBLAST_NTT_FACTORY_ADDRESS",
+    "TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS",
+    "TOPBLAST_NTT_HOOK_ADDRESS",
   ];
   const robinhood = chain === 46_630 || chain === 4_663;
   const scoped: Record<string, string> = { ...source };
@@ -316,6 +358,17 @@ function startBlock(chain: number): bigint {
   throw new Error("TOPBLAST_DEPLOYMENT_BLOCK is required for this chain");
 }
 
+function nttConfiguration(): NttIndexConfiguration | null {
+  const nttFactory = environment.TOPBLAST_NTT_FACTORY_ADDRESS?.trim();
+  const tokenDeployer = environment.TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS?.trim();
+  if (!nttFactory && !tokenDeployer) return null;
+  if (!nttFactory || !tokenDeployer) {
+    throw new Error("NTT Mode needs both TOPBLAST_NTT_FACTORY_ADDRESS and TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS");
+  }
+  if (!isNttChain(chainId)) throw new Error(`NTT Mode is not available on chain ${chainId}`);
+  return { factory: address(nttFactory), tokenDeployer: address(tokenDeployer) };
+}
+
 function v4Configuration(): V4IndexConfiguration | null {
   const hook = environment.TOPBLAST_HOOK_ADDRESS?.trim();
   const poolManager = environment.TOPBLAST_V4_POOL_MANAGER?.trim();
@@ -328,7 +381,15 @@ function v4Configuration(): V4IndexConfiguration | null {
   if (!Number.isSafeInteger(lpFee) || lpFee < 0 || !Number.isSafeInteger(tickSpacing) || tickSpacing < 1) {
     throw new Error("TOPBLAST_V4_LP_FEE and TOPBLAST_V4_TICK_SPACING must be integers");
   }
-  return { hook: address(hook), poolManager: address(poolManager), lpFee, tickSpacing };
+  // NTT tokens graduate into pools of the NTT launch stack's own hook.
+  const nttHook = environment.TOPBLAST_NTT_HOOK_ADDRESS?.trim();
+  return {
+    hook: address(hook),
+    poolManager: address(poolManager),
+    lpFee,
+    tickSpacing,
+    ...(nttHook ? { nttHook: address(nttHook) } : {}),
+  };
 }
 
 function required(name: string): string {

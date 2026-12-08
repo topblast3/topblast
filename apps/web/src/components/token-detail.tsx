@@ -32,6 +32,9 @@ import { useEthUsd } from "./use-eth-usd";
 import { TokenLogo } from "./token-logo";
 import { type TokenMarket, useTokenMarket } from "./use-token-market";
 import { TradePanel } from "./trade-panel";
+import { BridgePanel, NttPanel } from "./ntt-panel";
+import { isNttChainId, nttChainNames, otherNttChain } from "../ntt-state";
+import { networkByChainId } from "../network-state";
 import { transactionFailureMessage, useTransactionResult } from "./transaction-result-provider";
 import { TokenSecurityBadges } from "./token-security-badges";
 import { useWallet } from "./wallet-provider";
@@ -62,11 +65,24 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
       // A background refresh keeps the page (and the trade panel) on screen.
       if (!background) setState(loading());
       try {
-        const response = await fetch(tokenEndpoint(address, network.chainId), {
+        let response = await fetch(tokenEndpoint(address, network.chainId), {
           headers: { accept: "application/json" },
           signal: signal ?? null,
         });
-        const payload = (await response.json()) as TokenApiResponse;
+        let payload = (await response.json()) as TokenApiResponse;
+        // A multichain token is indexed on its home chain only; on the other chain, show it
+        // from its home chain record so holders can still see it and bridge it back.
+        if (response.status === 404 && isNttChainId(network.chainId)) {
+          const home = await fetch(tokenEndpoint(address, otherNttChain(network.chainId)), {
+            headers: { accept: "application/json" },
+            signal: signal ?? null,
+          });
+          const homePayload = (await home.json()) as TokenApiResponse;
+          if (home.ok && homePayload.ok && homePayload.data?.ntt) {
+            response = home;
+            payload = homePayload;
+          }
+        }
         if (!response.ok || !payload.ok || !payload.data) {
           if (background) return;
           console.error("Topblast token detail was rejected", {
@@ -112,6 +128,9 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
   if (view.kind === "error") return null;
 
   const { token, progressPercent } = view;
+  if (token.ntt && token.chainId !== network.chainId) {
+    return <SpokeTokenView token={token} ntt={token.ntt} />;
+  }
   return (
     <>
       <TokenIdentity token={token} />
@@ -131,8 +150,48 @@ export function TokenDetail({ address }: Readonly<{ address: string }>) {
               />
             )}
           </TokenMetricsAndActivity>
+          {token.ntt ? <NttPanel ntt={token.ntt} symbol={token.symbol} /> : null}
+          {token.ntt ? (
+            <BridgePanel token={token.address} symbol={token.symbol} ntt={token.ntt} />
+          ) : null}
         </div>
         <TradePanel token={token} onTradeConfirmed={refreshAfterTrade} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * A multichain token viewed on its other chain: no curve or market there, only the bridge.
+ * Trading happens on the home chain (and on any pool the market creates on this chain).
+ */
+function SpokeTokenView({
+  token,
+  ntt,
+}: Readonly<{ token: TokenDetailData; ntt: NonNullable<TokenDetailData["ntt"]> }>) {
+  const { selectNetwork } = useNetwork();
+  const home = networkByChainId(ntt.homeChainId);
+  return (
+    <>
+      <TokenIdentity token={token} />
+      <div className="token-workspace">
+        <div className="token-data-column">
+          <NttPanel ntt={ntt} symbol={token.symbol} />
+          <BridgePanel token={token.address} symbol={token.symbol} ntt={ntt} />
+        </div>
+        <aside className="data-panel spoke-notice">
+          <p className="eyebrow">Market</p>
+          <h2>${token.symbol} trades on {nttChainNames[ntt.homeChainId]}</h2>
+          <p>
+            Its bonding curve and Topblast market live on {nttChainNames[ntt.homeChainId]}. Switch
+            network to trade, or bridge your tokens there.
+          </p>
+          {home ? (
+            <button className="button" type="button" onClick={() => selectNetwork(home.key)}>
+              Switch to {home.shortName}
+            </button>
+          ) : null}
+        </aside>
       </div>
     </>
   );

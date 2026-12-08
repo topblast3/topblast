@@ -4108,3 +4108,167 @@ a.token-card:hover {
     min-height: 210px;
   }
 }
+
+/* NTT Mode (multichain tokens) */
+.multichain-badge {
+  margin-left: 8px;
+  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.multichain-toggle {
+  margin: 14px 0;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.multichain-toggle input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.multichain-toggle span {
+  display: grid;
+  gap: 4px;
+}
+.multichain-toggle small {
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.ntt-panel,
+.bridge-panel,
+.spoke-notice {
+  display: grid;
+  gap: 12px;
+}
+.ntt-panel h2,
+.bridge-panel h2,
+.spoke-notice h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+}
+.ntt-panel p,
+.spoke-notice p {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.ntt-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ntt-panel-head .eyebrow {
+  margin: 0;
+}
+.ntt-status {
+  min-height: 28px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  background: var(--surface-2);
+}
+.ntt-status-live {
+  color: #fff;
+  background: var(--success);
+}
+.ntt-status-expanding {
+  color: #fff;
+  background: var(--accent);
+}
+.ntt-status-paused {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+.ntt-supply {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.ntt-supply div {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+.ntt-supply dt {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+.ntt-supply dd {
+  margin: 4px 0 0;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.bridge-field {
+  display: grid;
+  gap: 8px;
+}
+.bridge-field > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+.bridge-field small {
+  color: var(--ink-soft);
+}
+.bridge-field > div {
+  display: flex;
+  gap: 8px;
+}
+.bridge-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 1.1rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.bridge-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.bridge-history ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+.bridge-history li {
+  padding: 10px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+.bridge-status-redeemed {
+  color: var(--success);
+}
+.bridge-status-inbound-queued {
+  color: var(--warning);
+}

@@ -24,6 +24,8 @@ export interface V4IndexConfiguration {
   readonly hook: Address;
   readonly lpFee: number;
   readonly tickSpacing: number;
+  /** Hook of the NTT launch stack; NTT tokens (tokens.ntt_mode) graduate into its pools. */
+  readonly nttHook?: Address;
 }
 
 export interface GraduatedPool {
@@ -34,7 +36,11 @@ export interface GraduatedPool {
 }
 
 /** Pool ID of a graduated Topblast pool: keccak256(abi.encode(PoolKey)), native as currency0. */
-export function topblastPoolId(token: Address, configuration: V4IndexConfiguration): Hex {
+export function topblastPoolId(
+  token: Address,
+  configuration: V4IndexConfiguration,
+  hook: Address = configuration.hook,
+): Hex {
   return keccak256(
     encodeAbiParameters(
       [
@@ -44,7 +50,7 @@ export function topblastPoolId(token: Address, configuration: V4IndexConfigurati
         { type: "int24" },
         { type: "address" },
       ],
-      [nativeCurrency, token, configuration.lpFee, configuration.tickSpacing, configuration.hook],
+      [nativeCurrency, token, configuration.lpFee, configuration.tickSpacing, hook],
     ),
   );
 }
@@ -59,15 +65,21 @@ export async function graduatedPools(
   configuration: V4IndexConfiguration,
   graduatingCurves: readonly Address[],
 ): Promise<GraduatedPool[]> {
+  // tokens.ntt_mode exists once migration 0006 is applied, which NTT indexing requires.
+  const nttColumn = configuration.nttHook === undefined ? "false" : "ntt_mode";
   const result = await database.query(
-    `select token_address, curve_address, creator_fee_bps
+    `select token_address, curve_address, creator_fee_bps, ${nttColumn} as ntt_mode
        from tokens
       where chain_id = $1
         and (lifecycle_status <> 'active' or lower(curve_address) = any($2::text[]))`,
     [chainId, graduatingCurves.map((curve) => curve.toLowerCase())],
   );
   return result.rows.map((row) => ({
-    poolId: topblastPoolId(row.token_address as Address, configuration),
+    poolId: topblastPoolId(
+      row.token_address as Address,
+      configuration,
+      row.ntt_mode === true && configuration.nttHook ? configuration.nttHook : configuration.hook,
+    ),
     token: row.token_address as Address,
     curve: row.curve_address as Address,
     creatorFeeBps: BigInt(row.creator_fee_bps),

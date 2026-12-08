@@ -26,15 +26,24 @@ interface BootstrapManifest {
   };
 }
 
-function loadBootstrap(fileName: string): BootstrapManifest {
-  return JSON.parse(
-    readFileSync(resolve(process.cwd(), "deploy", fileName), "utf8"),
-  ) as BootstrapManifest;
+interface NttBootstrapManifest {
+  readonly chainId: number;
+  readonly ntt: {
+    readonly tokenDeployer: string;
+    readonly factory: string;
+    readonly hook: string;
+  };
 }
 
-const robinhoodTestnet = loadBootstrap("robinhood-testnet-bootstrap.json");
-const robinhoodMainnet = loadBootstrap("robinhood-mainnet-bootstrap.json");
-const elysiumMainnet = loadBootstrap("elysium-mainnet-bootstrap.json");
+function loadJson<T>(fileName: string): T {
+  return JSON.parse(readFileSync(resolve(process.cwd(), "deploy", fileName), "utf8")) as T;
+}
+
+const robinhoodTestnet = loadJson<BootstrapManifest>("robinhood-testnet-bootstrap.json");
+const robinhoodMainnet = loadJson<BootstrapManifest>("robinhood-mainnet-bootstrap.json");
+const elysiumMainnet = loadJson<BootstrapManifest>("elysium-mainnet-bootstrap.json");
+const robinhoodMainnetNtt = loadJson<NttBootstrapManifest>("robinhood-mainnet-ntt-bootstrap.json");
+const elysiumMainnetNtt = loadJson<NttBootstrapManifest>("elysium-mainnet-ntt-bootstrap.json");
 
 /**
  * Chain settings per network. Public values only; secrets stay preserve().
@@ -104,6 +113,9 @@ export default defineRailway((ctx) => {
     );
   }
   const networkKey = environmentNetworks[environmentName];
+  if (!networkKey) {
+    throw new Error(`No Topblast network is configured for Railway environment ${environmentName}`);
+  }
   const net = networks[networkKey];
   const mainnet = networkKey === "mainnet";
   const backend = service("@topblast/backend", {
@@ -173,6 +185,9 @@ export default defineRailway((ctx) => {
               [`TOPBLAST_V4_TICK_SPACING_${id}`]: String(elysiumMainnet.configuration.tickSpacing),
               // Passed TopBlastMainnetUniversalRouterForkTest against Elysium mainnet (99901).
               [`TOPBLAST_POST_GRADUATION_EXECUTABLE_${id}`]: "true",
+              TOPBLAST_NTT_MODE_ENABLED: preserve(),
+              TOPBLAST_NTT_HOOK_ADDRESS: robinhoodMainnetNtt.ntt.hook,
+              [`TOPBLAST_NTT_HOOK_ADDRESS_${id}`]: elysiumMainnetNtt.ntt.hook,
             };
           })()
         : {}),
@@ -281,6 +296,13 @@ export default defineRailway((ctx) => {
       TOPBLAST_V4_POOL_MANAGER: net.poolManager,
       TOPBLAST_V4_LP_FEE: net.lpFee,
       TOPBLAST_V4_TICK_SPACING: net.tickSpacing,
+      ...(mainnet
+        ? {
+            TOPBLAST_NTT_FACTORY_ADDRESS: robinhoodMainnetNtt.ntt.factory,
+            TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
+            TOPBLAST_NTT_HOOK_ADDRESS: robinhoodMainnetNtt.ntt.hook,
+          }
+        : {}),
     },
   });
 
@@ -343,6 +365,9 @@ export default defineRailway((ctx) => {
       TOPBLAST_V4_POOL_MANAGER: elysiumMainnet.v4.poolManager,
       TOPBLAST_V4_LP_FEE: String(elysiumMainnet.configuration.lpFee),
       TOPBLAST_V4_TICK_SPACING: String(elysiumMainnet.configuration.tickSpacing),
+      TOPBLAST_NTT_FACTORY_ADDRESS: elysiumMainnetNtt.ntt.factory,
+      TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: elysiumMainnetNtt.ntt.tokenDeployer,
+      TOPBLAST_NTT_HOOK_ADDRESS: elysiumMainnetNtt.ntt.hook,
     },
   });
 
@@ -369,6 +394,34 @@ export default defineRailway((ctx) => {
     },
   });
 
+  const nttKeeper = service("@topblast/ntt-keeper", {
+    source,
+    build: keeperBuild,
+    deploy: {
+      startCommand: "npm run start:ntt --workspace @topblast/keeper",
+      restartPolicyType: "ON_FAILURE" as const,
+      restartPolicyMaxRetries: 3,
+    },
+    env: {
+      NODE_ENV: "production",
+      TOPBLAST_NTT_KEEPER_ENABLED: preserve(),
+      TOPBLAST_NTT_RATE_LIMIT_BPS: preserve(),
+      TOPBLAST_NTT_PILOT_ALLOW_EOA_OWNER: preserve(),
+      TOPBLAST_NTT_KEEPER_PRIVATE_KEY: preserve(),
+      TOPBLAST_NTT_OWNER_ADDRESS: preserve(),
+      [`TOPBLAST_NTT_OWNER_ADDRESS_${elysiumMainnet.chainId}`]: preserve(),
+      TOPBLAST_NTT_PAUSER_ADDRESS: preserve(),
+      [`TOPBLAST_NTT_PAUSER_ADDRESS_${elysiumMainnet.chainId}`]: preserve(),
+      TOPBLAST_NTT_PAUSER_PRIVATE_KEY: preserve(),
+      [`TOPBLAST_NTT_PAUSER_PRIVATE_KEY_${elysiumMainnet.chainId}`]: preserve(),
+      TOPBLAST_NTT_TOKEN_DEPLOYER_ADDRESS: robinhoodMainnetNtt.ntt.tokenDeployer,
+      TOPBLAST_RPC_URL: preserve(),
+      [`TOPBLAST_RPC_URL_${elysiumMainnet.chainId}`]: preserve(),
+      DATABASE_URL: preserve(),
+      DATABASE_SCHEMA: net.databaseSchema,
+    },
+  });
+
   return project("zonal-courtesy", {
     environments: Object.keys(environmentNetworks),
     resources: [
@@ -378,7 +431,7 @@ export default defineRailway((ctx) => {
         backend,
         indexer,
         keeper,
-        ...(mainnet && elysiumWorkersEnabled ? [indexerElysium, keeperElysium] : []),
+        ...(mainnet && elysiumWorkersEnabled ? [indexerElysium, keeperElysium, nttKeeper] : []),
       ]),
     ],
   });

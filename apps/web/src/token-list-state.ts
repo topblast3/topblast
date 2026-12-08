@@ -1,4 +1,5 @@
 import type { AsyncState } from "./async-state";
+import type { NttToken } from "./ntt-state";
 
 export interface TokenListItem {
   readonly address: `0x${string}`;
@@ -9,6 +10,8 @@ export interface TokenListItem {
   readonly graduationProgressPercent: number;
   /** Market cap in wei derived from the indexed ETH raised. */
   readonly marketCapWei?: bigint | null;
+  /** NTT Mode (multichain) state; absent or null for a single-chain token. */
+  readonly ntt?: NttToken | null;
 }
 
 export type TokenListView =

@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 
+import { nttFactoryAddress } from "../ntt-state";
 import { useNetwork } from "./network-provider";
 import {
   TokenDiscovery,
+  type TokenChainFilter,
   type TokenDiscoveryFilters,
   type TokenSort,
   type TokenStatusFilter,
@@ -15,6 +17,12 @@ const statuses: readonly { value: TokenStatusFilter; label: string }[] = [
   { value: "active", label: "Bonding curve" },
   { value: "graduating", label: "Graduating" },
   { value: "graduated", label: "Graduated" },
+];
+
+const chainFilters: readonly { value: TokenChainFilter; label: string }[] = [
+  { value: "all", label: "All tokens" },
+  { value: "multichain", label: "Multichain" },
+  { value: "single", label: "Single chain" },
 ];
 
 const sorts: readonly { value: TokenSort; label: string }[] = [
@@ -30,7 +38,10 @@ export function ExploreTokens({ limit }: Readonly<{ limit: number }>) {
     status: "all",
     sort: "trending",
     query: "",
+    chains: "all",
   });
+  // The multichain filter appears where NTT Mode launches are live.
+  const multichainLive = nttFactoryAddress(network.chainId) !== null;
   return (
     <>
       <div className="filter-bar" aria-label="Token filters">
@@ -56,6 +67,26 @@ export function ExploreTokens({ limit }: Readonly<{ limit: number }>) {
             ))}
           </select>
         </label>
+        {multichainLive ? (
+          <label>
+            <span className="sr-only">Chains</span>
+            <select
+              value={filters.chains ?? "all"}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  chains: event.target.value as TokenChainFilter,
+                }))
+              }
+            >
+              {chainFilters.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label>
           <span className="sr-only">Sort tokens</span>
           <select

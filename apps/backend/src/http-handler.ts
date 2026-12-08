@@ -4,9 +4,10 @@ import type { ApiError, ApiResult } from "./api-result.js";
 import type { HealthService } from "./health-service.js";
 import type { IdentityService } from "./identity-service.js";
 import type { MarketService } from "./market-service.js";
+import type { NttTransferService } from "./ntt-transfer-service.js";
 import type { QuoteService } from "./quote-service.js";
 import type { RouteService } from "./route-service.js";
-import type { TokenService } from "./token-service.js";
+import type { TokenListMode, TokenService } from "./token-service.js";
 import type { TokenSecurityService } from "./token-security-service.js";
 
 export interface BackendServices {
@@ -17,6 +18,7 @@ export interface BackendServices {
   readonly routes: Pick<RouteService, "resolve">;
   readonly tokens: Pick<TokenService, "get" | "list">;
   readonly tokenSecurity: Pick<TokenSecurityService, "get">;
+  readonly nttTransfers?: Pick<NttTransferService, "list">;
 }
 
 export function createBackendHandler(services: BackendServices) {
@@ -51,10 +53,45 @@ async function dispatch(
   if (request.method === "GET" && url.pathname === "/v1/tokens") {
     const chainId = parseChainId(url.searchParams.get("chainId"));
     const limit = parseLimit(url.searchParams.get("limit"));
+    const mode = parseListMode(url.searchParams.get("mode"));
     if (!chainId.ok) return invalidResponse(chainId.message, requestId);
     if (!limit.ok) return invalidResponse(limit.message, requestId);
+    if (!mode.ok) return invalidResponse(mode.message, requestId);
     return resultResponse(
-      await services.tokens.list(chainId.value, limit.value, url.searchParams.get("cursor")),
+      await services.tokens.list(
+        chainId.value,
+        limit.value,
+        url.searchParams.get("cursor"),
+        mode.value,
+      ),
+      requestId,
+    );
+  }
+  if (request.method === "GET" && url.pathname === "/v1/ntt/transfers") {
+    const limit = parseLimit(url.searchParams.get("limit"));
+    const token = optionalAddress(url.searchParams.get("token"), "Token");
+    const sender = optionalAddress(url.searchParams.get("sender"), "Sender");
+    if (!limit.ok) return invalidResponse(limit.message, requestId);
+    if (!token.ok) return invalidResponse(token.message, requestId);
+    if (!sender.ok) return invalidResponse(sender.message, requestId);
+    if (!services.nttTransfers) {
+      return errorResponse(
+        404,
+        {
+          code: "not-found",
+          message: "Multichain bridging is not available yet",
+          retryable: false,
+          details: [],
+        },
+        requestId,
+      );
+    }
+    return resultResponse(
+      await services.nttTransfers.list({
+        token: token.value,
+        sender: sender.value,
+        limit: limit.value,
+      }),
       requestId,
     );
   }
@@ -192,6 +229,17 @@ function parseLimit(value: string | null): ParseResult<number> {
   const limit = Number(value);
   if (!Number.isSafeInteger(limit)) return parseFailure("List limit must be an integer");
   return { ok: true, value: limit };
+}
+
+function parseListMode(value: string | null): ParseResult<TokenListMode> {
+  if (value === null || value === "all") return { ok: true, value: "all" };
+  if (value === "ntt" || value === "single") return { ok: true, value };
+  return parseFailure("List mode must be all, ntt or single");
+}
+
+function optionalAddress(value: string | null, label: string): ParseResult<Address | null> {
+  if (value === null) return { ok: true, value: null };
+  return parseAddress(value, label);
 }
 
 function parseAddress(value: unknown, label: string): ParseResult<Address> {

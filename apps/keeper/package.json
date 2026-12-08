@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node --import tsx src/worker.ts",
     "test": "node --import tsx --test test/**/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start:ntt": "node --import tsx src/ntt-worker.ts"
   },
   "dependencies": {
     "@topblast/contracts": "0.1.0",

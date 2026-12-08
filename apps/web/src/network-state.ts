@@ -16,6 +16,7 @@ export interface WebNetwork {
   readonly graduationThreshold: string;
   readonly factoryAddress: `0x${string}` | null;
   readonly swapRouterAddress: `0x${string}` | null;
+  readonly nttFactoryAddress: `0x${string}` | null;
 }
 
 export const networkStorageKey = "topblast.network.v2";
@@ -41,6 +42,7 @@ export const webNetworks = {
     graduationThreshold: "0.1 ETH",
     factoryAddress: "0xDcED2F2C1cB310a8E076b9C829660103eDf0F908",
     swapRouterAddress: "0x2E51a77C0359891f44c7302343603EE0354aBd7b",
+    nttFactoryAddress: null,
   },
   "robinhood-mainnet": {
     key: "robinhood-mainnet",
@@ -55,6 +57,7 @@ export const webNetworks = {
     graduationThreshold: "0.62 ETH",
     factoryAddress: "0xE43f97E0BDf8ff40B36e1196838E09eF80d32dE8",
     swapRouterAddress: "0xd6dA9753934c287499b9d9a034dE93412c4955D1",
+    nttFactoryAddress: "0x0b6CFeFe87CeF1FBd4D524d27B4D43136041DD13",
   },
   "elysium-testnet": {
     key: "elysium-testnet",
@@ -69,6 +72,7 @@ export const webNetworks = {
     graduationThreshold: "3 HYPE",
     factoryAddress: null,
     swapRouterAddress: null,
+    nttFactoryAddress: null,
   },
   "elysium-mainnet": {
     key: "elysium-mainnet",
@@ -83,6 +87,7 @@ export const webNetworks = {
     graduationThreshold: "18 HYPE",
     factoryAddress: "0xB699ca9D4125CB35715Ba15199bE17131B09a564",
     swapRouterAddress: "0xE49b9c6B8aAe69B017550C688310783168D2b48A",
+    nttFactoryAddress: "0x032dEe404Db05c069b76Ce81f3B87D8e3feF5250",
   },
 } as const satisfies Record<WebNetworkKey, WebNetwork>;
 
@@ -122,7 +127,9 @@ export function deploymentStage(): WebNetworkStage {
  * site never offers a testnet. Testnet support stays in code behind
  * NEXT_PUBLIC_TOPBLAST_STAGE=testnet.
  */
-export function availableNetworks(stage: WebNetworkStage = deploymentStage()): readonly WebNetwork[] {
+export function availableNetworks(
+  stage: WebNetworkStage = deploymentStage(),
+): readonly WebNetwork[] {
   return webNetworkList.filter((network) => network.stage === stage);
 }
 
