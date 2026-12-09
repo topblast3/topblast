@@ -1,0 +1,35 @@
+.page {
+  min-height: 100svh;
+}
+
+.page .hero {
+  min-height: calc(100svh - var(--gutter));
+  padding-top: clamp(32px, 10vh, 120px);
+}
+
+.hero h1 :global(.hero-line) {
+  color: #fff;
+}
+
+.details {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  margin: 0 0 20px;
+}
+
+.details dt {
+  color: rgb(255 255 255 / 70%);
+  font-size: 0.85rem;
+}
+
+.details dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.social {
+  color: #ffa385;
+  text-decoration: underline;
+}

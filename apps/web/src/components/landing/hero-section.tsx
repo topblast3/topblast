@@ -4,27 +4,13 @@ import type { CSSProperties, ReactNode } from "react";
 import { stageNetworks } from "../../network-state";
 import { ChainIcon } from "../chain-badge";
 import { CountUp } from "../motion/count-up";
-import PatternWaves from "../pattern-waves/PatternWaves";
+import { HeroBackground } from "./hero-background";
 
 export function HeroSection() {
   const live = Object.values(stageNetworks()).filter((network) => network.factoryAddress !== null);
   return (
     <section className="landing-hero" aria-labelledby="hero-title">
-      <div className="hero-background" aria-hidden="true">
-        <PatternWaves
-          preset="silk"
-          color="#ffffff"
-          backgroundColor="#000000"
-          fade="center"
-          interactive
-          cursorSize={50}
-          cursorStrength={0.6}
-          shine={0.65}
-          contrast={1.05}
-          scale={0.7}
-          direction={131}
-        />
-      </div>
+      <HeroBackground />
       <p className="hero-status">
         <span>Live on</span>
         <span className="hero-status-chains">

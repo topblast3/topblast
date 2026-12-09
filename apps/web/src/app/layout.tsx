@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 import { NetworkProvider } from "../components/network-provider";
@@ -36,7 +37,16 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  await connection();
+  if (process.env.TOPBLAST_COMING_SOON === "true") {
+    return (
+      <html lang="en">
+        <body>{children}</body>
+      </html>
+    );
+  }
+
   const initialKey = initialNetworkKey(process.env.NEXT_PUBLIC_TOPBLAST_STAGE);
   // Only a yes/no flag reaches the browser; the project ID itself stays on the server.
   const walletConnectEnabled =
