@@ -17,8 +17,16 @@
 
 .main {
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-content: center;
   padding: clamp(24px, 5vw, 64px);
+}
+
+.logo {
+  display: block;
+  width: clamp(144px, 22vw, 210px);
+  height: auto;
+  margin: -12px 0 -12px;
 }
 
 .card {
@@ -36,6 +44,18 @@
   font-size: clamp(2.25rem, 7vw, 4.5rem);
   line-height: 1;
   letter-spacing: -0.055em;
+}
+
+.status {
+  margin: 16px 0 0;
+  color: #ffa385;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.message {
+  margin: 8px 0 0;
+  color: rgb(255 255 255 / 72%);
 }
 
 .details {
@@ -60,12 +80,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.follow {
+  margin: 0 0 10px;
+  color: rgb(255 255 255 / 72%);
+  font-size: 0.9rem;
+}
+
 .social {
-  display: inline-grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border-radius: 50%;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 15px;
+  border-radius: 999px;
   background: rgb(255 255 255 / 10%);
 }
 
@@ -79,10 +106,18 @@
 }
 
 .footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px var(--gutter) 20px;
-  font-size: 1.15rem;
+  margin-inline: var(--gutter);
+  padding: 8px 0 var(--gutter);
+  border-top: 1px solid rgb(255 255 255 / 18%);
+  font-size: clamp(4.5rem, 19.4vw, 21rem);
+  font-weight: 400;
+  line-height: 0.78;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .footer {
+    font-size: min(25vw, 5.5rem);
+  }
 }

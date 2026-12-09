@@ -15,13 +15,19 @@ export const metadata: Metadata = {
 export default function ComingSoonPage() {
   const address = process.env.TOPBLAST_LAUNCH_CA?.trim() ?? "";
   const hasAddress = /^0x[0-9a-f]{40}$/iu.test(address) && !/^0x0{40}$/iu.test(address);
+  const xProfile = officialXProfile();
 
   return (
     <div className={styles.page}>
       <HeroBackground className={styles.background} />
       <main className={styles.main}>
+        <img className={styles.logo} src="/topblast-logo-192.png" alt="Topblast" width="192" height="192" />
         <section className={styles.card} aria-labelledby="coming-soon-title">
           <h1 id="coming-soon-title">Coming Soon</h1>
+          <p className={styles.status}>Public access locked</p>
+          <p className={styles.message}>
+            Topblast is deployed onchain. The app is temporarily closed to the public.
+          </p>
           <dl className={styles.details}>
             <div>
               <dt>Current UTC time</dt>
@@ -32,14 +38,15 @@ export default function ComingSoonPage() {
               <dd>{hasAddress ? <code>{address}</code> : "To be announced"}</dd>
             </div>
           </dl>
-          <a className={styles.social} href={officialXProfile().url} aria-label="Follow Topblast on X">
+          <p className={styles.follow}>Follow us on X for the latest updates.</p>
+          <a className={styles.social} href={xProfile.url}>
             <XIcon />
+            <span>@{xProfile.handle}</span>
           </a>
         </section>
       </main>
       <footer className={styles.footer}>
         <span>Topblast</span>
-        <img src="/topblast-logo-192.png" alt="" width="44" height="44" />
       </footer>
     </div>
   );

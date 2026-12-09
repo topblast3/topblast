@@ -1,5 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
+import { waitWhileComingSoon } from "./coming-soon.js";
+
+await waitWhileComingSoon(process.env.TOPBLAST_COMING_SOON);
+
 const primaryChain = process.env.TOPBLAST_CHAIN_ID?.trim() || "4663";
 const additionalChains = (process.env.TOPBLAST_ADDITIONAL_CHAIN_IDS ?? "")
   .split(",")

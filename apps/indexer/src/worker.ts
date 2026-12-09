@@ -5,6 +5,7 @@ import curveAbi from "@topblast/contracts/abi/TopBlastCurve.json" with { type: "
 import pg from "pg";
 import { createPublicClient, getAddress, http, type Address, type Hex } from "viem";
 
+import { waitWhileComingSoon } from "./coming-soon.js";
 import { indexCurveLog, tryDecode, type RpcLog, type WorkerContext } from "./worker-events.js";
 import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
@@ -38,6 +39,7 @@ const confirmationDepth = 2n;
 const baseEnvironment = process.argv[2]
   ? parseEnvironment(await readFile(path.resolve(process.cwd(), process.argv[2]), "utf8"))
   : runtimeEnvironment();
+await waitWhileComingSoon(baseEnvironment.TOPBLAST_COMING_SOON);
 // TOPBLAST_CHAIN_ID defaults to Robinhood testnet so the existing service keeps running unchanged.
 const chainId = supportedChainId(baseEnvironment.TOPBLAST_CHAIN_ID?.trim() || "46630");
 const environment = chainScopedEnvironment(baseEnvironment, chainId);

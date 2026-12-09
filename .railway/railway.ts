@@ -280,6 +280,7 @@ export default defineRailway((ctx) => {
       DATABASE_URL: preserve(),
       DATABASE_SCHEMA: net.databaseSchema,
       INDEXER_DATABASE_POOL_MAX: mainnet ? "3" : "5",
+      TOPBLAST_COMING_SOON: preserve(),
       TOPBLAST_NETWORK: net.network,
       TOPBLAST_CHAIN_ID: net.chainId,
       TOPBLAST_RPC_URL: preserve(),
