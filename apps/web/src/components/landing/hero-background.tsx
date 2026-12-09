@@ -1,8 +1,10 @@
 import PatternWaves from "../pattern-waves/PatternWaves";
 
-export function HeroBackground() {
+export function HeroBackground({
+  className = "hero-background",
+}: Readonly<{ className?: string | undefined }>) {
   return (
-    <div className="hero-background" aria-hidden="true">
+    <div className={className} aria-hidden="true">
       <PatternWaves
         preset="silk"
         color="#ffffff"
