@@ -10,6 +10,7 @@ const routes = [
   },
   { method: "GET", pattern: /^\/v1\/identities\/0x[a-fA-F0-9]{40}$/u },
   { method: "GET", pattern: /^\/v1\/market\/(?:overview|trades)$/u },
+  { method: "GET", pattern: /^\/v1\/ntt\/transfers$/u },
   { method: "GET", pattern: /^\/v1\/feed$/u },
   { method: "POST", pattern: /^\/v1\/quotes$/u },
   {

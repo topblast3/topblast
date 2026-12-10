@@ -74,7 +74,7 @@ export function LaunchForm() {
   const [attestation, setAttestation] = useState<AttestationState>({ kind: "idle" });
   // NTT Mode: launches through the multichain factory, where one is deployed on this chain.
   const nttFactory = nttFactoryAddress(network.chainId);
-  const [multichain, setMultichain] = useState(false);
+  const [multichain, setMultichain] = useState(true);
   const launchMultichain = multichain && nttFactory !== null;
   const launchFactory = launchMultichain ? nttFactory : network.factoryAddress;
   const peerChainName = isNttChainId(network.chainId)

@@ -116,6 +116,7 @@ test("gateway forwards the token security, creator identity and trades routes", 
     `/v1/tokens/${address}/security`,
     `/v1/identities/${address}`,
     "/v1/market/trades",
+    "/v1/ntt/transfers",
   ]) {
     const response = await gateway(
       new Request(`https://api.topblast.example${path}?chainId=46630`),
@@ -126,5 +127,6 @@ test("gateway forwards the token security, creator identity and trades routes", 
     `/v1/tokens/${address}/security`,
     `/v1/identities/${address}`,
     "/v1/market/trades",
+    "/v1/ntt/transfers",
   ]);
 });
