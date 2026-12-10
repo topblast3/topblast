@@ -136,10 +136,23 @@ async function uploadMetadata(
     return json(400, apiError("The X profile must match the connected X account."));
   const bytes = new Uint8Array(await image.arrayBuffer());
   const imageCid = await pinFile(image, configuration.pinataJwt);
+  const imageUri = `ipfs://${imageCid}`;
+  // Same shape as the Squeez metadata that GMGN, Axiom and similar terminals already
+  // pick up: ERC-1046 marker, `twitter` alias next to `x`, icons, and flat links.
   const metadataCid = await pinJson(
     {
-      ...fields,
-      image: `ipfs://${imageCid}`,
+      interop: { erc1046: true },
+      schema: "topblast.token.v2",
+      name: fields.name,
+      symbol: fields.symbol,
+      decimals: 18,
+      description: fields.description,
+      image: imageUri,
+      icons: [{ uri: imageUri, type: image.type, purpose: "token-icon" }],
+      website: fields.website,
+      twitter: fields.x,
+      x: fields.x,
+      ...(fields.telegram ? { telegram: fields.telegram } : {}),
       links: {
         website: fields.website,
         x: fields.x,
