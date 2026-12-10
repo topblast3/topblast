@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import {
   createPublicClient,
   encodeAbiParameters,
-  http,
   keccak256,
   parseAbi,
   parseAbiItem,
   zeroAddress,
   type PublicClient,
 } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import type { TokenDetail } from "../token-detail-state";
 import {
@@ -93,7 +93,7 @@ export function useTokenMarket(
 
   useEffect(() => {
     let cancelled = false;
-    const client = createPublicClient({ transport: http(rpcUrl) });
+    const client = createPublicClient({ transport: readTransport(rpcUrl) });
     const curve = { address: token.curve, abi: curveAbi } as const;
 
     void (async () => {

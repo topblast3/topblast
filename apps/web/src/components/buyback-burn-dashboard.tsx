@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { createPublicClient, http, parseAbi, parseAbiItem } from "viem";
+import { createPublicClient, parseAbi, parseAbiItem } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import { explorerAddressUrl, shortAddress, siteDeployments } from "../deployments";
 import { type TokenDetail } from "../token-detail-state";
@@ -53,7 +54,7 @@ export function BuybackBurnDashboard() {
     const addresses = [feeVaultAddress, nttFeeVaultAddress].filter(
       (addr): addr is `0x${string}` => addr !== null,
     );
-    const client = createPublicClient({ transport: http(network.rpcUrl) });
+    const client = createPublicClient({ transport: readTransport(network.rpcUrl) });
     setBalanceLoading(true);
     void (async () => {
       try {

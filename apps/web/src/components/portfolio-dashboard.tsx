@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, parseAbi } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import { availableNetworks, networkByChainId } from "../network-state";
 import type { TokenDetail } from "../token-detail-state";
@@ -58,7 +59,7 @@ export function PortfolioDashboard() {
         );
 
         const clients = new Map(
-          networks.map((net) => [net.chainId, createPublicClient({ transport: http(net.rpcUrl) })]),
+          networks.map((net) => [net.chainId, createPublicClient({ transport: readTransport(net.rpcUrl) })]),
         );
 
         const checks: Promise<HoldingItem | null>[] = [];

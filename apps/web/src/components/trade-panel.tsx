@@ -517,6 +517,11 @@ export function TradePanel({
           ? `Insufficient ${inputSymbol} balance`
           : tradeButtonLabel(wallet.status, walletReady, amountIn, quoteState, token.lifecycle)}
       </button>
+      {walletConnection.networkError && wallet.status === "connected" && !walletReady ? (
+        <p className="trade-footnote field-error" role="alert">
+          {walletConnection.networkError}
+        </p>
+      ) : null}
       <TransactionMessage state={transaction} explorerUrl={network.explorerUrl} />
       {quoteState.kind === "content" && wallet.status === "connected" ? (
         <TradeReviewDialog

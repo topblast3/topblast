@@ -4,9 +4,9 @@ import {
   encodeFunctionData,
   erc20Abi,
   getAddress,
-  http,
   toHex,
 } from "viem";
+import { readTransport } from "./rpc-transport";
 
 import type { EncodedTransaction } from "./trade-transaction";
 
@@ -175,7 +175,7 @@ export async function missingSellApprovals(input: {
   readonly amount: bigint;
   readonly execution: V4SwapExecution;
 }): Promise<{ readonly erc20: boolean; readonly permit2: boolean }> {
-  const client = createPublicClient({ transport: http(input.rpcUrl) });
+  const client = createPublicClient({ transport: readTransport(input.rpcUrl) });
   const execution = normalized(input.execution);
   const token = address(input.token);
   const account = address(input.account);

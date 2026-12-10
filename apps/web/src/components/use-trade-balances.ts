@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPublicClient, erc20Abi, http } from "viem";
+import { createPublicClient, erc20Abi } from "viem";
+import { readTransport } from "../rpc-transport";
 
 export interface TradeBalances {
   readonly eth: bigint | null;
@@ -25,7 +26,7 @@ export function useTradeBalances(
       return;
     }
     let cancelled = false;
-    const client = createPublicClient({ transport: http(rpcUrl) });
+    const client = createPublicClient({ transport: readTransport(rpcUrl) });
     void Promise.all([
       client.getBalance({ address: account }).catch(() => null),
       client

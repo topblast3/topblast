@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, parseAbi } from "viem";
+import { readTransport } from "../rpc-transport";
 
 const curveAbi = parseAbi([
   "function config() view returns (uint256 graduationThresholdNative, uint256 virtualNativeReserve, uint256 virtualTokenReserve, uint16 sniperTaxStartBps, uint32 sniperTaxDecaySeconds, uint16 maxWalletBps, uint32 maxWalletWindowSeconds, uint256 launchFeeNative)",
@@ -35,7 +36,7 @@ export function useLaunchProtection(
   const [protection, setProtection] = useState<LaunchProtection | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const client = createPublicClient({ transport: http(rpcUrl) });
+    const client = createPublicClient({ transport: readTransport(rpcUrl) });
     void Promise.all([
       client.readContract({ address: curve, abi: curveAbi, functionName: "config" }),
       client.readContract({ address: curve, abi: curveAbi, functionName: "launchedAt" }),

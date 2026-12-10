@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPublicClient, encodeFunctionData, http, parseAbi } from "viem";
+import { createPublicClient, encodeFunctionData, parseAbi } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import { explorerAddressUrl, shortAddress, siteDeployments } from "../deployments";
 import type { TokenDetail } from "../token-detail-state";
@@ -64,7 +65,7 @@ export function CreatorRewardsDashboard() {
     async (account: `0x${string}`, signal?: AbortSignal) => {
       setLoadingRewards(true);
       try {
-        const client = createPublicClient({ transport: http(network.rpcUrl) });
+        const client = createPublicClient({ transport: readTransport(network.rpcUrl) });
         const apiBase = process.env.NEXT_PUBLIC_TOPBLAST_API_URL?.replace(/\/$/u, "") ?? "";
 
         const [vaultBalances, tokensResponse] = await Promise.all([

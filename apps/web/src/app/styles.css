@@ -378,6 +378,17 @@ span.wallet-control {
 .wallet-menu-item:focus-visible {
   background: rgb(255 255 255 / 10%);
 }
+.wallet-menu-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wallet-menu-name img {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+}
 .wallet-menu-item small {
   color: rgb(255 255 255 / 55%);
   font-size: 0.75rem;

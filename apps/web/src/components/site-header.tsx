@@ -194,7 +194,17 @@ function ApplicationHeader() {
 
 function WalletControl() {
   const { network } = useNetwork();
-  const { state, availableConnectors, connector, connect, disconnect, switchNetwork } = useWallet();
+  const {
+    state,
+    availableConnectors,
+    injectedWallets,
+    connector,
+    walletName,
+    networkError,
+    connect,
+    disconnect,
+    switchNetwork,
+  } = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -220,7 +230,7 @@ function WalletControl() {
 
   if (state.status === "connected") {
     const wrongNetwork = state.snapshot.chainId !== network.chainId;
-    const via = connector === "walletconnect" ? "WalletConnect" : "browser wallet";
+    const via = connector === "walletconnect" ? "WalletConnect" : (walletName ?? "browser wallet");
     return (
       <div className="wallet-session">
         {wrongNetwork ? (
@@ -228,7 +238,7 @@ function WalletControl() {
             className="wallet-control wallet-warning"
             type="button"
             onClick={() => void switchNetwork()}
-            title={`Switch wallet to ${network.name}`}
+            title={networkError ?? `Switch wallet to ${network.name}`}
           >
             Switch wallet network
           </button>
@@ -275,7 +285,43 @@ function WalletControl() {
   }
 
   const pending = state.status === "loading" || state.status === "connecting";
-  const chooseConnector = availableConnectors.length > 1;
+  const hasInjected = availableConnectors.includes("injected");
+  const walletConnect = availableConnectors.includes("walletconnect");
+  // One menu entry per announced browser wallet; a plain "Browser wallet" when the browser
+  // only exposes window.ethereum.
+  const options: readonly WalletOption[] = [
+    ...(injectedWallets.length > 0
+      ? injectedWallets.map((wallet) => ({
+          key: wallet.rdns,
+          label: wallet.name,
+          detail: "Browser wallet",
+          icon: wallet.icon,
+          choose: () => void connect("injected", wallet.rdns),
+        }))
+      : hasInjected
+        ? [
+            {
+              key: "injected",
+              label: "Browser wallet",
+              detail: "MetaMask, Rabby and others",
+              icon: "",
+              choose: () => void connect("injected"),
+            },
+          ]
+        : []),
+    ...(walletConnect
+      ? [
+          {
+            key: "walletconnect",
+            label: "WalletConnect",
+            detail: "Scan with a mobile wallet",
+            icon: "",
+            choose: () => void connect("walletconnect"),
+          },
+        ]
+      : []),
+  ];
+  const chooseConnector = options.length > 1;
   return (
     <div className="wallet-menu-anchor" ref={anchorRef}>
       <button
@@ -284,7 +330,11 @@ function WalletControl() {
         disabled={pending}
         aria-haspopup={chooseConnector ? "menu" : undefined}
         aria-expanded={chooseConnector ? menuOpen : undefined}
-        onClick={() => (chooseConnector ? setMenuOpen((open) => !open) : void connect())}
+        onClick={() => {
+          if (chooseConnector) setMenuOpen((open) => !open);
+          else if (options[0]) options[0].choose();
+          else void connect();
+        }}
         title={state.status === "error" ? state.message : undefined}
       >
         {pending
@@ -296,26 +346,36 @@ function WalletControl() {
       {menuOpen && chooseConnector ? (
         <div className="wallet-menu" role="menu">
           <p className="wallet-menu-label">Choose a wallet</p>
-          {availableConnectors.map((id) => (
+          {options.map((option) => (
             <button
-              key={id}
+              key={option.key}
               className="wallet-menu-item"
               type="button"
               role="menuitem"
-              onClick={() => void connect(id)}
+              onClick={option.choose}
             >
-              {id === "walletconnect" ? "WalletConnect" : "Browser wallet"}
-              <small>
-                {id === "walletconnect"
-                  ? "Scan with a mobile wallet"
-                  : "MetaMask, Rabby and others"}
-              </small>
+              <span className="wallet-menu-name">
+                {option.icon ? (
+                  <img src={option.icon} alt="" width={20} height={20} />
+                ) : null}
+                {option.label}
+              </span>
+              <small>{option.detail}</small>
             </button>
           ))}
         </div>
       ) : null}
     </div>
   );
+}
+
+interface WalletOption {
+  readonly key: string;
+  readonly label: string;
+  readonly detail: string;
+  /** Data URI announced by the wallet, or empty. */
+  readonly icon: string;
+  readonly choose: () => void;
 }
 
 function NavLink({

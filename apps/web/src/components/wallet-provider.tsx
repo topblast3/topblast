@@ -46,13 +46,35 @@ type WalletState =
   | { readonly status: "connected"; readonly snapshot: WalletSnapshot }
   | { readonly status: "error"; readonly message: string };
 
+/** A browser wallet that announced itself through EIP-6963 (MetaMask, Rabby, Phantom…). */
+export interface InjectedWallet {
+  readonly rdns: string;
+  readonly name: string;
+  /** Data URI of the wallet's icon, as the wallet announced it. */
+  readonly icon: string;
+}
+
+interface AnnouncedWallet extends InjectedWallet {
+  readonly provider: EthereumProvider;
+}
+
 interface WalletContextValue {
   readonly state: WalletState;
   /** Connectors usable in this browser: an injected EVM wallet and/or WalletConnect. */
   readonly availableConnectors: readonly WalletConnectorId[];
+  /** Browser wallets found through EIP-6963, in the order they announced themselves. */
+  readonly injectedWallets: readonly InjectedWallet[];
   /** The connector behind the current wallet session, when there is one. */
   readonly connector: WalletConnectorId | null;
-  readonly connect: (connector?: WalletConnectorId) => Promise<void>;
+  /** Name of the connected browser wallet, when it announced itself. */
+  readonly walletName: string | null;
+  /**
+   * Why the wallet could not be moved to the selected network (for example a wallet that
+   * does not support Robinhood Chain); null when there is nothing to report.
+   */
+  readonly networkError: string | null;
+  /** Connects; `walletRdns` picks one of `injectedWallets` for the injected connector. */
+  readonly connect: (connector?: WalletConnectorId, walletRdns?: string) => Promise<void>;
   readonly disconnect: () => Promise<void>;
   readonly switchNetwork: () => Promise<void>;
   readonly sendTransaction: (transaction: WalletTransaction) => Promise<`0x${string}`>;
@@ -69,6 +91,8 @@ interface WalletTransaction {
 }
 
 const connectorStorageKey = "topblast.wallet-connector.v1";
+/** EIP-6963 rdns of the browser wallet chosen last, so a reload reconnects the same one. */
+const walletRdnsStorageKey = "topblast.wallet-rdns.v1";
 const walletConnectConfigPath = "/api/wallet/walletconnect";
 
 const WalletContext = createContext<WalletContextValue | null>(null);
@@ -81,6 +105,10 @@ export function WalletProvider({
   const [state, setState] = useState<WalletState>({ status: "loading" });
   const [availableConnectors, setAvailableConnectors] = useState<readonly WalletConnectorId[]>([]);
   const [connector, setConnector] = useState<WalletConnectorId | null>(null);
+  const [injectedWallets, setInjectedWallets] = useState<readonly InjectedWallet[]>([]);
+  const [walletName, setWalletName] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState<string | null>(null);
+  const announcedRef = useRef<Map<string, AnnouncedWallet>>(new Map());
   const providerRef = useRef<EthereumProvider | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
 
@@ -109,8 +137,29 @@ export function WalletProvider({
     detachRef.current = null;
     providerRef.current = null;
     setConnector(null);
+    setWalletName(null);
+    setNetworkError(null);
     storeConnector(null);
   }, []);
+
+  /** The chosen (or last chosen) announced wallet, else window.ethereum. */
+  const resolveInjected = useCallback(
+    (rdns?: string): { provider: EthereumProvider; wallet: AnnouncedWallet | null } | null => {
+      const wanted = rdns ?? storedWalletRdns();
+      const announced = wanted ? announcedRef.current.get(wanted) : undefined;
+      if (announced) return { provider: announced.provider, wallet: announced };
+      const fallback = injectedProvider();
+      if (fallback !== null) {
+        const known = [...announcedRef.current.values()].find(
+          (item) => item.provider === fallback,
+        );
+        return { provider: fallback, wallet: known ?? null };
+      }
+      const first = announcedRef.current.values().next().value;
+      return first ? { provider: first.provider, wallet: first } : null;
+    },
+    [],
+  );
 
   const attach = useCallback(
     (provider: EthereumProvider, id: WalletConnectorId) => {
@@ -137,9 +186,33 @@ export function WalletProvider({
     [readSnapshot, release],
   );
 
+  // EIP-6963: every installed browser wallet announces itself, so a visitor with several
+  // (MetaMask and Phantom, say) can pick one instead of whichever owns window.ethereum.
+  useEffect(() => {
+    const announce = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      const wallet = parseAnnouncement(detail);
+      if (wallet === null || announcedRef.current.has(wallet.rdns)) return;
+      announcedRef.current.set(wallet.rdns, wallet);
+      setInjectedWallets(
+        [...announcedRef.current.values()].map(({ rdns, name, icon }) => ({ rdns, name, icon })),
+      );
+      setAvailableConnectors((current) =>
+        current.includes("injected") ? current : ["injected", ...current],
+      );
+      // A wallet that announces after page load makes connecting possible after all.
+      setState((current) => (current.status === "unsupported" ? { status: "disconnected" } : current));
+    };
+    window.addEventListener("eip6963:announceProvider", announce);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    return () => window.removeEventListener("eip6963:announceProvider", announce);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    const injected = injectedProvider();
+    // Wallets answer the EIP-6963 request synchronously, so announcements are in by now.
+    const resolved = resolveInjected();
+    const injected = resolved?.provider ?? null;
     const connectors: WalletConnectorId[] = [];
     if (injected !== null) connectors.push("injected");
     if (walletConnectEnabled) connectors.push("walletconnect");
@@ -165,6 +238,7 @@ export function WalletProvider({
       // even when the browser wallet still grants this site access.
       if (injected !== null && !disconnectedByUser()) {
         attach(injected, "injected");
+        setWalletName(resolved?.wallet?.name ?? null);
         await readSnapshot(injected);
         return;
       }
@@ -179,11 +253,12 @@ export function WalletProvider({
       detachRef.current?.();
       detachRef.current = null;
     };
-  }, [attach, readSnapshot, walletConnectEnabled]);
+  }, [attach, readSnapshot, resolveInjected, walletConnectEnabled]);
 
   const connect = useCallback(
-    async (requested?: WalletConnectorId) => {
+    async (requested?: WalletConnectorId, walletRdns?: string) => {
       const id = requested ?? availableConnectors[0];
+      setNetworkError(null);
       if (id === undefined) {
         setState({ status: "unsupported" });
         return;
@@ -203,14 +278,17 @@ export function WalletProvider({
           return;
         }
 
-        const provider = injectedProvider();
-        if (provider === null) {
+        const resolved = resolveInjected(walletRdns);
+        if (resolved === null) {
           setState({ status: "unsupported" });
           return;
         }
+        const { provider, wallet } = resolved;
         await provider.request({ method: "eth_requestAccounts" });
         attach(provider, "injected");
         storeConnector("injected");
+        storeWalletRdns(wallet?.rdns ?? null);
+        setWalletName(wallet?.name ?? null);
         // Right after connecting, move the wallet to the network chosen in the header.
         const snapshot = await readSnapshot(provider);
         if (snapshot && snapshot.chainId !== targetChainId.current) {
@@ -223,7 +301,7 @@ export function WalletProvider({
         });
       }
     },
-    [attach, availableConnectors, readSnapshot, walletConnectEnabled],
+    [attach, availableConnectors, readSnapshot, resolveInjected, walletConnectEnabled],
   );
 
   const disconnect = useCallback(async () => {
@@ -251,17 +329,21 @@ export function WalletProvider({
   const switchNetwork = useCallback(async () => {
     const provider = providerRef.current ?? injectedProvider();
     if (provider === null) return;
+    const unsupported = unsupportedNetworkMessage(network.name, network.chainId);
+    setNetworkError(null);
     try {
       await provider.request({
         method: "wallet_switchEthereumChain",
         params: [{ chainId: chainIdHex(network.chainId) }],
       });
-      await readSnapshot(provider);
     } catch (error) {
-      if (providerErrorCode(error) !== 4_902) {
-        setState({ status: "error", message: walletError(error, "Network switch was cancelled.") });
+      if (providerErrorCode(error) === userRejectedCode) {
+        setNetworkError("Network switch was cancelled in the wallet.");
         return;
       }
+      // 4902 is the standard "unknown chain" code, but wallets answer an unsupported chain
+      // with other codes too (Phantom, for one), so any failure but a rejection tries to
+      // add the chain before giving up.
       try {
         await provider.request({
           method: "wallet_addEthereumChain",
@@ -275,20 +357,32 @@ export function WalletProvider({
             },
           ],
         });
-        await readSnapshot(provider);
       } catch (addError) {
-        setState({
-          status: "error",
-          message: walletError(addError, "Network setup was cancelled."),
-        });
+        setNetworkError(
+          providerErrorCode(addError) === userRejectedCode
+            ? "Network setup was cancelled in the wallet."
+            : unsupported,
+        );
+        await readSnapshot(provider).catch(() => null);
+        return;
       }
     }
+    // Some wallets resolve the request without moving; check where the wallet really is.
+    let snapshot = await readSnapshot(provider).catch(() => null);
+    if (snapshot !== null && snapshot.chainId !== network.chainId) {
+      await delay(600);
+      snapshot = await readSnapshot(provider).catch(() => null);
+    }
+    if (snapshot !== null && snapshot.chainId !== network.chainId) setNetworkError(unsupported);
   }, [network, readSnapshot]);
   switchNetworkRef.current = switchNetwork;
 
   // When the visitor picks another network in the header, follow with the wallet.
   const previousChainId = useRef(network.chainId);
   const connectedChainId = state.status === "connected" ? state.snapshot.chainId : null;
+  useEffect(() => {
+    if (connectedChainId === network.chainId) setNetworkError(null);
+  }, [connectedChainId, network.chainId]);
   useEffect(() => {
     if (previousChainId.current === network.chainId) return;
     previousChainId.current = network.chainId;
@@ -348,7 +442,10 @@ export function WalletProvider({
     () => ({
       state,
       availableConnectors,
+      injectedWallets,
       connector,
+      walletName,
+      networkError,
       connect,
       disconnect,
       switchNetwork,
@@ -361,6 +458,9 @@ export function WalletProvider({
       connect,
       connector,
       disconnect,
+      injectedWallets,
+      networkError,
+      walletName,
       sendTransaction,
       signMessage,
       state,
@@ -441,6 +541,49 @@ export function useWallet(): WalletContextValue {
 
 function injectedProvider(): EthereumProvider | null {
   return (window as Window & { readonly ethereum?: EthereumProvider }).ethereum ?? null;
+}
+
+/** EIP-1193 code for a request the user rejected in the wallet. */
+const userRejectedCode = 4_001;
+
+function unsupportedNetworkMessage(name: string, chainId: number): string {
+  return `This wallet doesn't support ${name} (${chainId}) yet. Use MetaMask, Rabby or OKX Wallet.`;
+}
+
+/** Validates an EIP-6963 announcement: { info: { rdns, name, icon }, provider }. */
+function parseAnnouncement(detail: unknown): AnnouncedWallet | null {
+  if (typeof detail !== "object" || detail === null) return null;
+  const { info, provider } = detail as { info?: unknown; provider?: unknown };
+  if (typeof info !== "object" || info === null) return null;
+  const { rdns, name, icon } = info as { rdns?: unknown; name?: unknown; icon?: unknown };
+  if (typeof rdns !== "string" || rdns === "" || typeof name !== "string" || name === "") return null;
+  if (
+    typeof provider !== "object" ||
+    provider === null ||
+    typeof (provider as { request?: unknown }).request !== "function"
+  ) {
+    return null;
+  }
+  // Only data: URIs, as EIP-6963 requires, so an icon cannot point at an outside URL.
+  const safeIcon = typeof icon === "string" && /^data:image\//u.test(icon) ? icon : "";
+  return { rdns, name, icon: safeIcon, provider: provider as EthereumProvider };
+}
+
+function storedWalletRdns(): string | null {
+  try {
+    return window.localStorage.getItem(walletRdnsStorageKey);
+  } catch {
+    return null;
+  }
+}
+
+function storeWalletRdns(rdns: string | null): void {
+  try {
+    if (rdns === null) window.localStorage.removeItem(walletRdnsStorageKey);
+    else window.localStorage.setItem(walletRdnsStorageKey, rdns);
+  } catch {
+    // Storage can be blocked; the default browser wallet is then used on reload.
+  }
 }
 
 function storedConnector(): WalletConnectorId | null {

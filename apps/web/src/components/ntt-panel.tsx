@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createPublicClient, erc20Abi, encodeFunctionData, formatUnits, http, parseUnits } from "viem";
+import { createPublicClient, erc20Abi, encodeFunctionData, formatUnits, parseUnits } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import { formatTokenAmount } from "../token-market-state";
 import {
@@ -89,7 +90,7 @@ export function BridgePanel({
       return;
     }
     let cancelled = false;
-    createPublicClient({ transport: http(network.rpcUrl) })
+    createPublicClient({ transport: readTransport(network.rpcUrl) })
       .readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [account] })
       .then((value) => !cancelled && setBalance(value))
       .catch(() => !cancelled && setBalance(null));
@@ -121,7 +122,7 @@ export function BridgePanel({
 
     try {
       setStep({ kind: "quoting" });
-      const client = createPublicClient({ transport: http(network.rpcUrl) });
+      const client = createPublicClient({ transport: readTransport(network.rpcUrl) });
       const [quote, delivery, allowance] = await Promise.all([
         fetchExecutorQuote(source, destination),
         client.readContract({

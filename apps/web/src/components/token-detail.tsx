@@ -2,7 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPublicClient, encodeFunctionData, http, parseAbi } from "viem";
+import { createPublicClient, encodeFunctionData, parseAbi } from "viem";
+import { readTransport } from "../rpc-transport";
 
 import { failed, loading, type AsyncState } from "../async-state";
 import { shortAddress, siteDeployments } from "../deployments";
@@ -752,7 +753,7 @@ function CreatorFeesTable({
       return;
     }
     let cancelled = false;
-    const client = createPublicClient({ transport: http(tokenNetwork.rpcUrl) });
+    const client = createPublicClient({ transport: readTransport(tokenNetwork.rpcUrl) });
     void client
       .readContract({
         address: feeVaultAddress,

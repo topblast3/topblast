@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { readRpcUrl } from "../rpc-transport";
 import { toHex } from "viem";
 
 import {
@@ -691,7 +692,7 @@ async function extractLaunchedTokenFromReceipt(
   factoryAddress: string,
 ): Promise<`0x${string}` | null> {
   try {
-    const response = await fetch(rpcUrl, {
+    const response = await fetch(readRpcUrl(rpcUrl), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
