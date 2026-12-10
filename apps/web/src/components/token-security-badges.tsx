@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Hint } from "./hint";
+import { networkByChainId } from "../network-state";
 import { useNetwork } from "./network-provider";
 
 interface SecurityView {
@@ -22,15 +23,20 @@ type SecurityState =
   | { readonly kind: "content"; readonly security: SecurityView }
   | { readonly kind: "error" };
 
-export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }>) {
+export function TokenSecurityBadges({
+  token,
+  chainId,
+}: Readonly<{ token: `0x${string}`; chainId?: number }>) {
   const { network } = useNetwork();
+  const targetChainId = chainId ?? network.chainId;
+  const explorerUrl = networkByChainId(targetChainId)?.explorerUrl ?? network.explorerUrl;
   const [state, setState] = useState<SecurityState>({ kind: "loading" });
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setState({ kind: "loading" });
       try {
-        const response = await fetch(securityEndpoint(token, network.chainId), {
+        const response = await fetch(securityEndpoint(token, targetChainId), {
           headers: { accept: "application/json" },
           signal: signal ?? null,
         });
@@ -44,7 +50,7 @@ export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }
         if (!signal?.aborted) setState({ kind: "error" });
       }
     },
-    [network.chainId, token],
+    [targetChainId, token],
   );
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }
     <span className="security-badge-group">
       <a
         className="security-badge security-confirmed"
-        href={`${network.explorerUrl}/address/${security.token}`}
+        href={`${explorerUrl}/address/${security.token}`}
         target="_blank"
         rel="noreferrer"
       >
@@ -78,7 +84,7 @@ export function TokenSecurityBadges({ token }: Readonly<{ token: `0x${string}` }
       {security.lpDisposition === "burned" && security.lpTransactionHash ? (
         <a
           className="security-badge security-confirmed"
-          href={`${network.explorerUrl}/tx/${security.lpTransactionHash}`}
+          href={`${explorerUrl}/tx/${security.lpTransactionHash}`}
           target="_blank"
           rel="noreferrer"
         >

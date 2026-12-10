@@ -241,7 +241,7 @@ function TokenIdentity({ token }: Readonly<{ token: TokenDetailData }>) {
           </span>
           <CreatorIdentityBadge creator={token.creator} />
           <ProtectionBadge curve={token.curve} />
-          <TokenSecurityBadges token={token.address} />
+          <TokenSecurityBadges token={token.address} chainId={token.chainId} />
         </div>
         {metadata?.description ? <p className="token-description">{metadata.description}</p> : null}
         <p className="contract-line">
