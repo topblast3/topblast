@@ -15,8 +15,8 @@ import { useNetwork } from "./network-provider";
 
 const BURN_ADDRESS = "0x000000000000000000000000000000000000dEaD";
 const nttFeeVaultByChain: Readonly<Record<number, `0x${string}`>> = {
-  4_663: "0xeE958D9239dbDB1325CCC71d0e675875b918F590",
-  99_901: "0x0E2e2506d60bB2603264B9706cdAece2d2eC11Ce",
+  4_663: "0xD98C398Fd92EA0867b89F3FeEBd4ca70BdB907f3",
+  99_901: "0x78a714ed20ebFDbf60944ed2457a4Df37226Ba83",
 };
 const feeVaultAbi = parseAbi(["function buybackBalance() view returns (uint256)"]);
 const buybackClaimedEvent = parseAbiItem(

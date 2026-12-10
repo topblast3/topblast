@@ -715,10 +715,11 @@ const creatorFeeVaultAbi = parseAbi([
   "function creatorBalance(address creator) view returns (uint256)",
   "function claimCreatorFee(address recipient)",
 ]);
+const curveFeeVaultAbi = parseAbi(["function feeVault() view returns (address)"]);
 
 const nttFeeVaultByChain: Readonly<Record<number, `0x${string}`>> = {
-  4_663: "0xeE958D9239dbDB1325CCC71d0e675875b918F590",
-  99_901: "0x0E2e2506d60bB2603264B9706cdAece2d2eC11Ce",
+  4_663: "0xD98C398Fd92EA0867b89F3FeEBd4ca70BdB907f3",
+  99_901: "0x78a714ed20ebFDbf60944ed2457a4Df37226Ba83",
 };
 
 function CreatorFeesTable({
@@ -733,11 +734,16 @@ function CreatorFeesTable({
   const [claimError, setClaimError] = useState<string | null>(null);
   const [claimRefresh, setClaimRefresh] = useState(0);
 
-  const feeVaultAddress = useMemo(() => {
+  const fallbackFeeVaultAddress = useMemo(() => {
     if (token.ntt) return nttFeeVaultByChain[token.chainId] ?? null;
     const deployment = siteDeployments().find((item) => item.chainId === token.chainId);
     return deployment?.core.find((item) => item.key === "feeVault")?.address ?? null;
   }, [token.chainId, token.ntt]);
+
+  const [resolvedFeeVault, setResolvedFeeVault] = useState<`0x${string}` | null>(
+    fallbackFeeVaultAddress,
+  );
+  const feeVaultAddress = resolvedFeeVault ?? fallbackFeeVaultAddress;
 
   const tokenNetwork = networkByChainId(token.chainId);
   const connectedAccount =
@@ -746,6 +752,28 @@ function CreatorFeesTable({
     wallet.state.snapshot.account.toLowerCase() === token.creator.toLowerCase()
       ? wallet.state.snapshot.account
       : null;
+
+  useEffect(() => {
+    setResolvedFeeVault(fallbackFeeVaultAddress);
+    if (!tokenNetwork) return;
+    let cancelled = false;
+    const client = createPublicClient({ transport: readTransport(tokenNetwork.rpcUrl) });
+    void client
+      .readContract({
+        address: token.curve,
+        abi: curveFeeVaultAbi,
+        functionName: "feeVault",
+      })
+      .then((vault) => {
+        if (!cancelled) setResolvedFeeVault(vault);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedFeeVault(fallbackFeeVaultAddress);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fallbackFeeVaultAddress, token.curve, tokenNetwork]);
 
   useEffect(() => {
     if (!connectedAccount || !feeVaultAddress || !tokenNetwork) {
