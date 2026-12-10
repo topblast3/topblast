@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "recordType": "topblast-testnet-ntt-bootstrap",
+  "chain": "robinhood",
+  "stage": "testnet",
+  "chainId": 46630,
+  "deploymentBlock": 163200010,
+  "completionBlock": 163200113,
+  "ntt": {
+    "tokenDeployer": "0x73A1F8d8ad03ee7cf212BA5560aa3ca81D73f519",
+    "factory": "0xd052b5455313F132674E809fbB1B5d0a8Ba49601",
+    "curveDeployer": "0x1e89Ce0a04Cd660622B625EA601932B4a22F9d44",
+    "feeVault": "0xD8c8BD97A52384C42E8cbA317d21D969Ea4b88a5",
+    "hook": "0x4C024A235fD57F07126883D36D35F0f55853E0cC",
+    "graduationAdapter": "0xcC7e1f6849139AE99751227cf8A15073D1E55528",
+    "swapRouter": "0x64Eb3AA5BfeBeF34cc596b63c90c7665F75c72d1"
+  },
+  "verification": {
+    "successfulReceipts": 17,
+    "factoryActive": true,
+    "factoryWiringMask": 63,
+    "activationTransaction": "0xdcb5bd7e87becc688f13e5688505518f997e6451565139e5eb7eb9ad8d862ea9"
+  },
+  "governanceStatus": "temporary-deployer",
+  "bridgeStatus": "unconfigured"
+}

@@ -34,12 +34,12 @@ interface ISafeCheck {
 }
 
 /// @notice Deploys the Topblast NTT Mode launch stack on Robinhood Chain (4663) or Elysium
-/// (99901) mainnet, next to the existing Topblast core:
+/// (99901) mainnet, or Robinhood testnet (46630), next to the existing Topblast core:
 /// - TopBlastNttTokenDeployer through CreateX CREATE2 with a salt guarded to the deployer EOA, so
 ///   it lands at the SAME address on both chains (run with the same deployer key on each);
 /// - a second launch factory, curve deployer, fee vault, Uniswap v4 hook, graduation adapter and
 ///   swap router, all bound to that factory.
-/// Shared with the existing core (read from deploy/<chain>-mainnet-bootstrap.json): chain config,
+/// Shared with the existing core (read from the chain-specific bootstrap manifest): chain config,
 /// quote registry, protection policy registry and the curve beacon (so curve upgrades apply to
 /// both stacks). The treasury, buyback operator and cap are copied from the live core. Normal
 /// launches keep using the existing factory and are not touched. Launches no tokens.
@@ -47,6 +47,7 @@ interface ISafeCheck {
 /// TOPBLAST_SAFE_ADDRESS (ownership is nominated to it only when it passes a Safe sanity check).
 contract DeployTopblastNttStack is Script {
     uint256 public constant ROBINHOOD_MAINNET = 4663;
+    uint256 public constant ROBINHOOD_TESTNET = 46_630;
     uint256 public constant ELYSIUM_MAINNET = 99_901;
     address public constant CREATEX = 0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed;
     address private constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
@@ -77,8 +78,9 @@ contract DeployTopblastNttStack is Script {
 
     function run() external returns (NttStack memory stack) {
         require(
-            block.chainid == ROBINHOOD_MAINNET || block.chainid == ELYSIUM_MAINNET,
-            "Robinhood (4663) or Elysium (99901) mainnet only"
+            block.chainid == ROBINHOOD_MAINNET || block.chainid == ELYSIUM_MAINNET
+                || block.chainid == ROBINHOOD_TESTNET,
+            "Unsupported Topblast NTT chain"
         );
         uint256 deployerKey = vm.envUint("TOPBLAST_DEPLOYER_PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
@@ -107,11 +109,12 @@ contract DeployTopblastNttStack is Script {
             );
     }
 
-    /// @notice The live Topblast core this stack shares, from deploy/<chain>-mainnet-bootstrap.json.
+    /// @notice The live Topblast core this stack shares.
     function existingCore() public view returns (Core memory core) {
         string memory chain = block.chainid == ELYSIUM_MAINNET ? "elysium" : "robinhood";
+        string memory stage = block.chainid == ROBINHOOD_TESTNET ? "testnet" : "mainnet";
         string memory json = vm.readFile(
-            string.concat(vm.projectRoot(), "/../../deploy/", chain, "-mainnet-bootstrap.json")
+            string.concat(vm.projectRoot(), "/../../deploy/", chain, "-", stage, "-bootstrap.json")
         );
         require(vm.parseJsonUint(json, ".chainId") == block.chainid, "Bootstrap chain mismatch");
         core.chainConfig = vm.parseJsonAddress(json, ".core.chainConfig");
