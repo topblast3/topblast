@@ -82,8 +82,9 @@ const networks = {
     permit2: robinhoodMainnet.v4.permit2,
     lpFee: String(robinhoodMainnet.configuration.lpFee),
     tickSpacing: String(robinhoodMainnet.configuration.tickSpacing),
-    // Stays false until the Universal Router fork test passes against Robinhood mainnet.
-    postGraduationExecutable: "false",
+    // Universal Router fork tests passed on Robinhood mainnet on 2026-12-10 with graduated token
+    // 0x84BC…AC8B (NTT hook 0x30F3…60cC) and TopBlastMainnetUniversalRouterFork.t.sol.
+    postGraduationExecutable: "true",
     databaseSchema: "mainnet",
   },
 } as const;

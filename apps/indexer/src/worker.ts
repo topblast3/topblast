@@ -9,6 +9,7 @@ import { waitWhileComingSoon } from "./coming-soon.js";
 import { indexCurveLog, tryDecode, type RpcLog, type WorkerContext } from "./worker-events.js";
 import { indexIdentityLog } from "./worker-identity.js";
 import { extractLaunchedCurve, indexLaunchLog } from "./worker-launch.js";
+import { recordLpBurns, type LpBurnContext } from "./worker-lp-burn.js";
 import {
   extractNttManagers,
   indexNttDeployerLog,
@@ -85,6 +86,11 @@ const v4WorkerContext = {
   ...workerContext,
   getTransactionSender: async (hash: Hex) => (await rpc.getTransaction({ hash })).from,
 };
+const lpBurnContext: LpBurnContext = {
+  ...workerContext,
+  getReceiptLogs: async (hash: Hex) =>
+    (await rpc.getTransactionReceipt({ hash })).logs as unknown as RpcLog[],
+};
 
 const rpcChainId = await rpc.getChainId();
 if (rpcChainId !== chainId) {
@@ -93,6 +99,7 @@ if (rpcChainId !== chainId) {
 const chainLabel = `[${chainNames[chainId]} (${chainId})]`;
 console.log(`${chainLabel} Topblast indexer starting`);
 let syncing = false;
+await backfillLpBurns();
 await synchronize();
 console.log(`${chainLabel} Topblast indexer is following finalized blocks`);
 
@@ -251,6 +258,11 @@ async function indexRange(
     await client.query("begin");
     for (const log of launchLogs) await indexLaunchLog(client, log, workerContext);
     for (const log of curveLogs) await indexCurveLog(client, log, workerContext);
+    // The LP burn of a graduation is read from the receipt of its graduate() transaction.
+    const graduationHashes = curveLogs
+      .filter((log) => tryDecode(curveAbi, log)?.eventName === "Graduated")
+      .map((log) => log.transactionHash);
+    await recordLpBurns(client, lpBurnContext, graduationHashes);
     for (const log of identityLogs) await indexIdentityLog(client, log, workerContext);
     for (const log of v4.logs) await indexV4SwapLog(client, log, v4.pools, v4WorkerContext);
     if (nttIndex !== null) {
@@ -337,6 +349,23 @@ async function persistBlockCheckpoint(
        updated_at = now()`,
     [chainId, deploymentBlock.toString(), toBlock.toString(), finalBlock.hash],
   );
+}
+
+/** Records the LP burn of tokens that graduated before LP burns were indexed. */
+async function backfillLpBurns() {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const recorded = await recordLpBurns(client, lpBurnContext, null);
+    await client.query("commit");
+    if (recorded > 0) console.log(`${chainLabel} Recorded ${recorded} earlier LP burn(s)`);
+  } catch (error) {
+    await client.query("rollback");
+    // Not fatal: the next restart retries, and new graduations are recorded as they index.
+    console.warn(`${chainLabel} LP burn backfill failed: ${error instanceof Error ? error.message : error}`);
+  } finally {
+    client.release();
+  }
 }
 
 async function knownCurves(): Promise<Address[]> {

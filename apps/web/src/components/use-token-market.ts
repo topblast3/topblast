@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPublicClient, http, parseAbi, parseAbiItem, zeroAddress } from "viem";
+import {
+  createPublicClient,
+  encodeAbiParameters,
+  http,
+  keccak256,
+  parseAbi,
+  parseAbiItem,
+  zeroAddress,
+  type PublicClient,
+} from "viem";
 
 import type { TokenDetail } from "../token-detail-state";
 import {
@@ -9,6 +18,7 @@ import {
   type HolderBalance,
   holderBalances,
   marketCapWei,
+  poolPriceWei,
 } from "../token-market-state";
 
 const curveAbi = parseAbi([
@@ -16,7 +26,20 @@ const curveAbi = parseAbi([
   "function nativeRaised() view returns (uint256)",
   "function graduationPool() view returns (address)",
   "function feeVault() view returns (address)",
+  "function factory() view returns (address)",
+  "function graduationState() view returns (uint8)",
 ]);
+const factoryAbi = parseAbi(["function graduationAdapter() view returns (address)"]);
+const adapterAbi = parseAbi([
+  "function hook() view returns (address)",
+  "function lpFee() view returns (uint24)",
+  "function tickSpacing() view returns (int24)",
+  "function positionManager() view returns (address)",
+]);
+const positionManagerAbi = parseAbi(["function poolManager() view returns (address)"]);
+const poolManagerAbi = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
+/** PoolManager storage slot of the `pools` mapping (StateLibrary.POOLS_SLOT). */
+const poolsSlot = 6n;
 const transferEvent = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 );
@@ -75,11 +98,17 @@ export function useTokenMarket(
 
     void (async () => {
       try {
-        const [config, raised] = await Promise.all([
+        const [config, raised, graduationState] = await Promise.all([
           client.readContract({ ...curve, functionName: "config" }),
           client.readContract({ ...curve, functionName: "nativeRaised" }),
+          client.readContract({ ...curve, functionName: "graduationState" }),
         ]);
-        const priceWei = curvePriceWei(config[1], config[2], raised);
+        // The curve zeroes nativeRaised when it graduates, so a graduated token is priced
+        // from its Uniswap v4 pool instead of the curve formula.
+        const priceWei =
+          graduationState === 2
+            ? await graduatedPoolPriceWei(client as PublicClient, token.curve, token.address)
+            : curvePriceWei(config[1], config[2], raised);
         if (!cancelled) {
           setMarket((current) => ({
             ...current,
@@ -183,4 +212,62 @@ export function useTokenMarket(
   }, [rpcUrl, token.address, token.curve, token.launchTransactionHash, refreshKey]);
 
   return market;
+}
+
+/**
+ * Spot price in wei per whole token of a graduated token's Uniswap v4 pool (native ETH is
+ * currency0). The pool key is rebuilt from the factory's graduation adapter and checked
+ * against the curve's recorded pool, so a replaced adapter yields null instead of a wrong
+ * pool; null also when the pool is not initialized.
+ */
+async function graduatedPoolPriceWei(
+  client: PublicClient,
+  curve: `0x${string}`,
+  token: `0x${string}`,
+): Promise<bigint | null> {
+  const [factory, recordedPool] = await Promise.all([
+    client.readContract({ address: curve, abi: curveAbi, functionName: "factory" }),
+    client.readContract({ address: curve, abi: curveAbi, functionName: "graduationPool" }),
+  ]);
+  const adapter = await client.readContract({
+    address: factory,
+    abi: factoryAbi,
+    functionName: "graduationAdapter",
+  });
+  const adapterContract = { address: adapter, abi: adapterAbi } as const;
+  const [hook, lpFee, tickSpacing, positionManager] = await Promise.all([
+    client.readContract({ ...adapterContract, functionName: "hook" }),
+    client.readContract({ ...adapterContract, functionName: "lpFee" }),
+    client.readContract({ ...adapterContract, functionName: "tickSpacing" }),
+    client.readContract({ ...adapterContract, functionName: "positionManager" }),
+  ]);
+  const poolId = keccak256(
+    encodeAbiParameters(
+      [
+        { type: "address" },
+        { type: "address" },
+        { type: "uint24" },
+        { type: "int24" },
+        { type: "address" },
+      ],
+      [zeroAddress, token, lpFee, tickSpacing, hook],
+    ),
+  );
+  // The curve records the pool as the low 160 bits of the pool ID.
+  if (`0x${poolId.slice(-40)}`.toLowerCase() !== recordedPool.toLowerCase()) return null;
+  const poolManager = await client.readContract({
+    address: positionManager,
+    abi: positionManagerAbi,
+    functionName: "poolManager",
+  });
+  const slot0 = await client.readContract({
+    address: poolManager,
+    abi: poolManagerAbi,
+    functionName: "extsload",
+    args: [
+      keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, poolsSlot])),
+    ],
+  });
+  const sqrtPriceX96 = BigInt(slot0) & ((1n << 160n) - 1n);
+  return poolPriceWei(sqrtPriceX96);
 }

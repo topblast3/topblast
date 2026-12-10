@@ -23,6 +23,7 @@ import {
   formatEthPrice,
   formatMarketCap,
   formatTokenAmount,
+  marketCapWei,
   supplyShare,
 } from "../token-market-state";
 import { shortAccount } from "../wallet-state";
@@ -283,8 +284,12 @@ function TokenMetricsAndActivity({
   refreshKey: number;
   children: (market: TokenMarket) => React.ReactNode;
 }>) {
-  const market = useTokenMarket(token, rpcUrl, refreshKey);
   const trades = useTokenTrades(token, refreshKey);
+  const market = withLastTradePrice(
+    useTokenMarket(token, rpcUrl, refreshKey),
+    token,
+    trades.status === "success" ? trades.data : [],
+  );
   const currentMarketCap = market.marketCapWei === null ? null : Number(market.marketCapWei) / 1e18;
   return (
     <>
@@ -298,6 +303,24 @@ function TokenMetricsAndActivity({
       <ActivityPanel token={token} market={market} explorerUrl={explorerUrl} trades={trades} />
     </>
   );
+}
+
+/**
+ * A graduated token whose pool price could not be read falls back to the price of its
+ * latest indexed trade, so the page never shows the curve's post-graduation price.
+ */
+function withLastTradePrice(
+  market: TokenMarket,
+  token: TokenDetailData,
+  trades: readonly TradeRow[],
+): TokenMarket {
+  if (market.priceWei !== null || token.lifecycle !== "graduated") return market;
+  const latest = [...trades]
+    .filter((trade) => /^\d+$/u.test(trade.nativeAmount) && /^[1-9]\d*$/u.test(trade.tokenAmount))
+    .sort((left, right) => Date.parse(right.blockTimestamp) - Date.parse(left.blockTimestamp))[0];
+  if (!latest) return market;
+  const priceWei = (BigInt(latest.nativeAmount) * 10n ** 18n) / BigInt(latest.tokenAmount);
+  return { ...market, priceWei, marketCapWei: marketCapWei(priceWei) };
 }
 
 function TokenMetrics({

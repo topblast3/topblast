@@ -18,6 +18,16 @@ export function curvePriceWei(
 }
 
 /**
+ * Spot price in wei per whole token of a Uniswap v4 pool with native ETH as currency0:
+ * sqrtPriceX96^2 / 2^192 is tokens per ETH, so the price is 1e18 * 2^192 / sqrtPriceX96^2.
+ * Null for an uninitialized pool.
+ */
+export function poolPriceWei(sqrtPriceX96: bigint): bigint | null {
+  if (sqrtPriceX96 <= 0n) return null;
+  return (10n ** 18n << 192n) / (sqrtPriceX96 * sqrtPriceX96);
+}
+
+/**
  * Virtual native reserve each curve starts with, per chain. Mirrors
  * packages/shared/src/launch-profile.ts: Robinhood testnet 0.04 ETH, mainnet 0.248 ETH;
  * Elysium testnet 1.2 HYPE, mainnet 7.2 HYPE.

@@ -14,7 +14,7 @@
     "factoryImplementation": "0xfB9DBd98B8E5Df2f829F18412947DDC7f65C4c0b",
     "factory": "0x0b6CFeFe87CeF1FBd4D524d27B4D43136041DD13",
     "hook": "0x9a6A28d6a3E5db04dE848D1A04E2C889ED99A0cc",
-    "graduationAdapter": "0x1f47294D722335aCa1DEcf821DcE609a074c5369",
+    "graduationAdapter": "0x791E159d1bc9221129EC98B82AC57307D09Abb2B",
     "swapRouter": "0xdffA2758410eC692cb07aFDC0487567d8a542787"
   },
   "transactions": [
